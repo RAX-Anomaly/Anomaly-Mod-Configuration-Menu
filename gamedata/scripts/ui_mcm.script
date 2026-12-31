@@ -290,7 +290,7 @@ function init_opt_coder(kb_meta)
 					temp.id = temp.id .. "_"..keybind_count
 					temp.kb_path = path
 					temp.curr = {get,path}
-					temp.hint = temp.hint or id.."_"..gr[i].id
+					temp.hint = temp.hint or s_gsub(path, _opt_, "_")
 					temp.functor = {function(p,v) set(p,v) update_conflict(p,v) end, path  }
 					if path:find("mcm/key_wrapper/") then
 						temp.precondition = {function() return false end} --temp.precondition = {get, path:sub(1, -).."enable"}
@@ -434,7 +434,7 @@ local function set_conflict(ck)
 end
 
 function update_conflict(path, key)
-	key = tonumber(key)
+	key = tonumber(key) or -1
 	local old_key = key_by_path[path]
 		print_dbg("path:%s, key:%s, old:%s", path, key, old_key)
 
@@ -442,9 +442,7 @@ function update_conflict(path, key)
 	key_by_path[path] = key
 	if old_key then
 		paths_by_key[old_key][path] = nil
-		if paths_by_key[old_key].conflict then -- if this key used to have a conflict see if it can be clered
-			set_conflict(old_key)
-		end
+		set_conflict(old_key) -- also clears the "one user" state when nothing is bound to this key anymore
 	end
 	if not paths_by_key[key] then
 		paths_by_key[key] = {}
@@ -546,9 +544,8 @@ function simple_press(id, key, functor,...)
 	hold[key] = hold[key] or {}
 	hold[key]["mcm_single_"..id] = tg
 	local dtaptime = get("mcm/mcm_kb/mcm_kb_main/dtaptime2")
-	if dtap then
-		RemoveTimeEvent("mcm_single_press",id.."_mcm_single_"..key)
-	else
+	RemoveTimeEvent("mcm_single_press",id.."_mcm_single_"..key) -- CreateTimeEvent ignores an id that is still pending
+	if not dtap then
 		CreateTimeEvent("mcm_single_press",id.."_mcm_single_"..key,(dtaptime*1.1)/1000,execute_if_not_held,id, key, functor,...)
 	end
 
@@ -2186,7 +2183,7 @@ function UI_MCM:GetDefaultValue(path, opt, v)
 	
 	-- We cache default values for the first time, so current values rely on them up later
 	-- because some default values are randomized and player might not touch them, thus causing randomized effects where they are used in-game
-	if (axr_main.config:r_value(opt_section, id, v.val) == nil) and (value ~= nil) then
+	if (not v.curr) and (axr_main.config:r_value(opt_section, id, v.val) == nil) and (value ~= nil) then -- options with curr are stored elsewhere
 		axr_main.config:w_value(opt_section, id, value)
 		self.Save_AXR = true
 	end
