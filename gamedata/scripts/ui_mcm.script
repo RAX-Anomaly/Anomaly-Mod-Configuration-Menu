@@ -768,6 +768,24 @@ end
 --------------------
 
 
+-- Text of a list, preset or radio entry
+local function entry_text(id, entry, v)
+	local str = entry[2] or tostring(entry[1])
+	if not v.no_str then
+		local own = s_gsub(id, _opt_, "_") .. opt_str_lst_in .. str
+		if has_translation(own) then
+			str = own
+		elseif has_translation(opt_str .. own) then
+			str = opt_str .. own
+		elseif has_translation(opt_str_lst .. str) then
+			str = opt_str_lst .. str
+		else
+			str = own
+		end
+	end
+	return game.translate_string(str)
+end
+
 --===========================================================
 --//////////////////////// OPTIONS //////////////////////////
 --===========================================================
@@ -1465,13 +1483,10 @@ function UI_MCM:Register_List(xml, handler, path, opt, v, flags)
 	local idx
 	local value = self:GetValue(path, opt, v, flags)
 	local content = self:GetContent(path, opt, v)
-	local opt_string = s_gsub(id, _opt_, "_")..opt_str_lst_in
 	
 	-- Setup
 	for i=1,#content do 
-		local str_2 = content[i][2] or tostring(content[i][1])
-		local str = v.no_str and str_2 or (not has_translation(opt_string..str_2)) and has_translation(opt_str_lst .. str_2) and opt_str_lst .. str_2 or opt_string..str_2
-		ctrl:AddItem( game.translate_string(str), i)
+		ctrl:AddItem( entry_text(id, content[i], v), i)
 		
 		if tostring(content[i][1]) == tostring(value) then -- val = 0 reads numbers back as text
 			idx = i
@@ -1480,10 +1495,8 @@ function UI_MCM:Register_List(xml, handler, path, opt, v, flags)
 	local unknown = (idx == nil) and (value ~= nil) -- show the real value, not the first entry
 	idx = idx or 1
 	--printf(path.." ".. idx)
-	local str_2 = content[idx][2] or tostring(content[idx][1])
-	local str = v.no_str and str_2 or (not has_translation(opt_string..str_2)) and has_translation(opt_str_lst .. str_2) and opt_str_lst .. str_2 or opt_string..str_2
 	ctrl:enable_id( idx )
-	ctrl:SetText( unknown and tostring(value) or game.translate_string(str) )
+	ctrl:SetText( unknown and tostring(value) or entry_text(id, content[idx], v) )
 	
 	-- Register
 	local id_ctrl = self:Stacker(path, opt, v)
@@ -1538,12 +1551,9 @@ function UI_MCM:Register_Preset_New(xml, handler, path, opt, v, flags)
 	local idx
 	local value = self:GetValue(path, opt, v, flags)
 	local content = self:GetContent(path, opt, v)
-	local opt_string = s_gsub(id, _opt_, "_")..opt_str_lst_in
 	-- Setup
 	for i=1,#content do 
-		local str_2 = content[i][2] or tostring(content[i][1])
-		local str = v.no_str and str_2 or (not has_translation(opt_string..str_2)) and has_translation(opt_str_lst .. str_2) and opt_str_lst .. str_2 or opt_string..str_2
-		ctrl:AddItem( game.translate_string(str), i)
+		ctrl:AddItem( entry_text(id, content[i], v), i)
 		
 		if tostring(content[i][1]) == tostring(value) then -- val = 0 reads numbers back as text
 			idx = i
@@ -1552,10 +1562,8 @@ function UI_MCM:Register_Preset_New(xml, handler, path, opt, v, flags)
 	local unknown = (idx == nil) and (value ~= nil) -- show the real value, not the first entry
 	idx = idx or 1
 	--printf(path.." ".. idx)
-	local str_2 = content[idx][2] or tostring(content[idx][1])
-	local str = v.no_str and str_2 or (not has_translation(opt_string..str_2)) and has_translation(opt_str_lst .. str_2) and opt_str_lst .. str_2 or opt_string..str_2
 	ctrl:enable_id( idx )
-	ctrl:SetText( unknown and tostring(value) or game.translate_string(str) )
+	ctrl:SetText( unknown and tostring(value) or entry_text(id, content[idx], v) )
 	
 	-- Register
 	local id_ctrl = self:Stacker(path, opt, v)
@@ -1790,7 +1798,6 @@ function UI_MCM:Register_Radio(xml, handler, path, opt, v, typ, flags)
 	local v_factor = typ and 0 or 1
 	local h1, h2 = 0, 0
 	--printf("offset: %s - h_factor: %s - v_factor: %s - num: %s", offset, h_factor, v_factor, num)
-	local opt_string = s_gsub(id, _opt_, "_")..opt_str_lst_in
 	for i=1,num do 
 	
 		-- Buttons
@@ -1804,9 +1811,7 @@ function UI_MCM:Register_Radio(xml, handler, path, opt, v, typ, flags)
 		local pos2 = txt:GetWndPos()
 		h2 = h_factor * txt:GetHeight()
 		txt:SetWndPos(vector2():set( pos2.x + ((i-1) * offset * h_factor) , pos2.y - (v_factor * 30) + ((i-1) * offset * v_factor) ))
-		local str_2 = content[i][2] or tostring(content[i][1])
-		local str = v.no_str and str_2 or (not has_translation(opt_string..str_2)) and has_translation(opt_str_lst .. str_2) and opt_str_lst .. str_2 or opt_string..str_2
-		txt:SetText( game.translate_string(str) )
+		txt:SetText( entry_text(id, content[i], v) )
 		txttbl[i] = txt
 		if (h1 + h2 > h) then
 			h = h1 + h2

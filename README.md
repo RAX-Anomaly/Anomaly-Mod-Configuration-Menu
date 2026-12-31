@@ -268,13 +268,10 @@ Example:
 -- for some group called groupID
 { id = "somelist", type = "radio_h", val = 2, content = { {0, "somelist_off"}, {1, "somelist_half"}, {2, "somelist_full"} }, def = 0 }
 ```
- In this example, you would need to provide three translation strings:
+In this example, you would need to provide three translation strings. MCM uses the first of these that exists, `[path]` is the path of the option with `_` instead of `/`:
 
-- `ui_mcm_lst_somelist_off`
-- `ui_mcm_lst_somelist_half`
-- `ui_mcm_lst_somelist_full`
-
-Because all lists and radio button elements share the same prefix, `ui_mcm_lst`, it is important that the value string ID is something unique.
+1. `ui_mcm_[path]_lst_[string ID]` belongs to this option only: `ui_mcm_groupID_somelist_lst_somelist_off`, `..._half` and `..._full`. Older versions of MCM only find it without the `ui_mcm_` at the start.
+2. `ui_mcm_lst_[string ID]` is shared by all lists and radio buttons of all addons: `ui_mcm_lst_somelist_off`, `..._half` and `..._full`. It works in every version and several options can use the same strings, but the string ID has to be unique.
 
 ### <a name="optional-parameters"></a>Optional parameters
 These parameters are entirely optional, and can be used for further customization.
