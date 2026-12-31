@@ -1467,16 +1467,17 @@ function UI_MCM:Register_List(xml, handler, path, opt, v, flags)
 		local str = v.no_str and str_2 or (not has_translation(opt_string..str_2)) and has_translation(opt_str_lst .. str_2) and opt_str_lst .. str_2 or opt_string..str_2
 		ctrl:AddItem( game.translate_string(str), i)
 		
-		if content[i][1] == value then
+		if tostring(content[i][1]) == tostring(value) then -- val = 0 reads numbers back as text
 			idx = i
 		end
 	end
+	local unknown = (idx == nil) and (value ~= nil) -- show the real value, not the first entry
 	idx = idx or 1
 	--printf(path.." ".. idx)
 	local str_2 = content[idx][2] or tostring(content[idx][1])
 	local str = v.no_str and str_2 or (not has_translation(opt_string..str_2)) and has_translation(opt_str_lst .. str_2) and opt_str_lst .. str_2 or opt_string..str_2
 	ctrl:enable_id( idx )
-	ctrl:SetText( game.translate_string(str) )
+	ctrl:SetText( unknown and tostring(value) or game.translate_string(str) )
 	
 	-- Register
 	local id_ctrl = self:Stacker(path, opt, v)
@@ -1538,16 +1539,17 @@ function UI_MCM:Register_Preset_New(xml, handler, path, opt, v, flags)
 		local str = v.no_str and str_2 or (not has_translation(opt_string..str_2)) and has_translation(opt_str_lst .. str_2) and opt_str_lst .. str_2 or opt_string..str_2
 		ctrl:AddItem( game.translate_string(str), i)
 		
-		if content[i][1] == value then
+		if tostring(content[i][1]) == tostring(value) then -- val = 0 reads numbers back as text
 			idx = i
 		end
 	end
+	local unknown = (idx == nil) and (value ~= nil) -- show the real value, not the first entry
 	idx = idx or 1
 	--printf(path.." ".. idx)
 	local str_2 = content[idx][2] or tostring(content[idx][1])
 	local str = v.no_str and str_2 or (not has_translation(opt_string..str_2)) and has_translation(opt_str_lst .. str_2) and opt_str_lst .. str_2 or opt_string..str_2
 	ctrl:enable_id( idx )
-	ctrl:SetText( game.translate_string(str) )
+	ctrl:SetText( unknown and tostring(value) or game.translate_string(str) )
 	
 	-- Register
 	local id_ctrl = self:Stacker(path, opt, v)
@@ -1676,7 +1678,7 @@ function UI_MCM:Callback_Input(ctrl, path, opt, v)
 			ctrl:SetText( self:GetCurrentValue(path, opt, v) or self:GetDefaultValue(path, opt, v) )
 			return
 		end
-		value = clamp(value, v.min, v.max)
+		value = clamp(value, v.min or value, v.max or value)
 	end
 	
 	self:CacheValue(path, opt, value, v)
@@ -1810,7 +1812,7 @@ function UI_MCM:Register_Radio(xml, handler, path, opt, v, typ, flags)
 	
 	local id_ctrl = self:Stacker(path, opt, v)
 	for i=1,num do 
-		if (content[i][1] == value) then
+		if tostring(content[i][1]) == tostring(value) then
 			ctrl[i]:SetCheck(true)
 		else
 			ctrl[i]:SetCheck(false)
@@ -1877,7 +1879,7 @@ end
 function UI_MCM:Callback_BtnAll(ctrl, path, opt, v, flags)
 	local id = cc(path , opt)
 	local group = flags.group
-	local value = self:GetValue(path, opt, v, flags)
+	local value = self:GetValue(path, opt, v) -- without flags, they still say "default" after OnButton_Default
 	
 	-- Set same value for identical options of same group
 	local function set_in_group(p, group, path, opt, value)
@@ -2152,9 +2154,6 @@ function UI_MCM:GetValue(path, opt, v, flags)
 	end
 	
 	if (value ~= nil) or (flags and flags.def) then
-		if (value ~= nil) and (v.type == "track") then
-			value = clamp(value, v.min, v.max)
-		end
 		self:CacheValue(path, opt, value, v)
 	end
 	if (value == nil) then
@@ -2272,15 +2271,22 @@ end
 
 function UI_MCM:CacheValue(path, opt, value, v)
 	local id = cc(path , opt)
+	local asked = value
+	if type(value) == "number" and v and v.type == "track" and v.min and v.max then
+		value = clamp(value, v.min, v.max) -- presets can be out of range
+	end
 	
 	-- Do a backup of current values first
 	if (opt_backup[id] == nil) then
-		opt_backup[id] = self:GetValue(path, opt, v)
+		opt_backup[id] = self:GetCurrentValue(path, opt, v) -- GetValue would hide that a stored value is out of range
+		if (opt_backup[id] == nil) then
+			opt_backup[id] = self:GetValue(path, opt, v)
+		end
 		print_dbg("# Backup [%s] = %s", id, opt_backup[id])
 	end
 	
 	-- Cache changed values
-	if (value ~= nil) and (value ~= opt_backup[id]) then
+	if (value ~= nil) and (value ~= opt_backup[id]) and (asked ~= opt_backup[id]) then
 		opt_temp[id] = value
 		print_dbg("/ Cached [%s] = %s", id, value)
 	else
@@ -2345,7 +2351,7 @@ function UI_MCM:OnButton_Reset()
 	if self.last_path and self.last_curr_tree and is_not_empty(opt_temp) then
 		local to_reset
 		for id, val in pairs(opt_temp) do
-			if s_find(id,self.last_path) then
+			if id:sub(1, #self.last_path + 1) == cc(self.last_path, "") then
 				to_reset = true
 				opt_temp[id] = nil
 				
@@ -2530,6 +2536,9 @@ function UI_MCM:On_Cancel()
 	self.Need_Restart = false
 	self.Save_CFG = false
 
+	for id in pairs(opt_backup) do -- values can change while MCM is closed
+		if opt_temp[id] == nil then opt_backup[id] = nil end -- a pending change still needs its original value
+	end
 	GUI = false
 	Unregister_UI("UI_MCM")
 end
