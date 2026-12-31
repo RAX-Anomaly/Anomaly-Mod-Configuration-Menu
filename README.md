@@ -18,6 +18,9 @@ Inspired by MCM mod for the Bethesda games, this provides similar functionality 
     - [Text Strings in MCM](#mcm-text-strings)
     - [Summary](#mcm-use-summary)
 2. [Saving MCM Options](#saving-mcm-options)
+    - [A settings table that keeps itself up to date](#bind-mcm-options)
+    - [Changing options from a script](#set-many-mcm-options)
+    - [Opening MCM from your mod](#open-mcm)
     - [Per-save MCM options](#per-save-mcm-options)
 3. [List of MCM Parameters](#list-mcm-parameters)
     - [Option tree parameters](#option-tree-parameters)
@@ -140,6 +143,43 @@ The easiest way to read your settings is to call `ui_mcm.get(path)`, where `path
 As with `ui_options`, when MCM applies a settings change, it sends an `on_option_change` callback. You can use this to do a one-time read of your options into variables for your script. You can either get these values with `ui_mcm.get(path)`, or read them directly from `axr_configs` like so:
 ```lua
 axr_main.config:r_value("mcm", path, type, default) --see _g for how r_value functions.
+```
+
+### <a name="bind-mcm-options"></a>A settings table that keeps itself up to date
+
+`ui_mcm.bind(path, on_change)` returns a plain table with the current value of every option below `path`. MCM refreshes it when the player applies changes and when a script uses `ui_mcm.set` or `ui_mcm.set_many`, so there is no need to read the options again in `on_option_change`. The keys are the option paths without the part you passed in.
+
+```lua
+local cfg = {}
+
+local function on_change(values, changed)   -- optional
+  if changed["page/volume"] then printf("volume is now %s", values["page/volume"]) end
+end
+
+function on_game_start()
+  if ui_mcm and ui_mcm.bind then
+    cfg = ui_mcm.bind("my_mod", on_change)
+  end
+end
+
+function is_enabled() return cfg["page/enable"] end
+```
+
+Call it from `on_game_start()` or later, never from `on_mcm_load()` or the body of a script. Treat the table as read only: writing to it does not change the option.
+
+### <a name="set-many-mcm-options"></a>Changing options from a script
+
+`ui_mcm.set(path, value)` stores one option. To change several, use `ui_mcm.set_many({ [path] = value, ... })`: `axr_options.ltx` is written once instead of once per option. Neither of them sends the `on_option_change` callback.
+
+### <a name="open-mcm"></a>Opening MCM from your mod
+
+`ui_mcm.open_to(path, filter)` opens MCM from the game, for example from a button of your own UI. Both parameters are optional.
+
+- `path` is the page or the option to show, such as `"my_mod/page"`.
+- `filter` is a text for the search box, so that MCM does not list every mod. Use the name of your mod in the player's language. MCM itself always stays in the list, and the player gets the full list back by clearing the search.
+
+```lua
+ui_mcm.open_to("my_mod/page", game.translate_string("ui_mcm_menu_my_mod"))
 ```
 
 ### <a name="per-save-mcm-options"></a>Per-save MCM settings
@@ -268,13 +308,10 @@ Example:
 -- for some group called groupID
 { id = "somelist", type = "radio_h", val = 2, content = { {0, "somelist_off"}, {1, "somelist_half"}, {2, "somelist_full"} }, def = 0 }
 ```
- In this example, you would need to provide three translation strings:
+In this example, you would need to provide three translation strings. MCM uses the first of these that exists, `[path]` is the path of the option with `_` instead of `/`:
 
-- `ui_mcm_lst_somelist_off`
-- `ui_mcm_lst_somelist_half`
-- `ui_mcm_lst_somelist_full`
-
-Because all lists and radio button elements share the same prefix, `ui_mcm_lst`, it is important that the value string ID is something unique.
+1. `ui_mcm_[path]_lst_[string ID]` belongs to this option only: `ui_mcm_groupID_somelist_lst_somelist_off`, `..._half` and `..._full`. MCM 1.7.2 and older only find it without the `ui_mcm_` at the start.
+2. `ui_mcm_lst_[string ID]` is shared by all lists and radio buttons of all addons: `ui_mcm_lst_somelist_off`, `..._half` and `..._full`. It works in every version and several options can use the same strings, but the string ID has to be unique.
 
 ### <a name="optional-parameters"></a>Optional parameters
 These parameters are entirely optional, and can be used for further customization.
@@ -284,6 +321,7 @@ These parameters are entirely optional, and can be used for further customizatio
 | `force_horz` | `radio_h` | Boolean | Forces radio buttons into horizontal layout, no matter how many items there are |
 | `no_str` | `list` / `radio_h` / `radio_v` / `track` | Boolean | If `true`, hides the content table translation string (i.e. the `opt_str_list_(string)`), instead showing the string from the table as-is without translations. For `track`, setting `no_str = true` hides the value next to the slider |
 | `prec` | `track` | Number | Stands for 'precision'. Input value will be rounded **up** to have no more than this number of decimal places (e.g. with `prec = 3`, input values will round up to no more than 3 decimal places). Defaults to 6. <br> Should always be equal to or exceed the number of decimal places in `step`. Unless using `cmd` to pass this value into a console command, or more than 6 decimal places are needed in your input, this can be omitted.  |
+| `set_text_functor` | `track` | Table `{function, parameters}` | Returns the text to show next to the slider instead of the number, for example a time. The function receives `path, opt, attrs, value`, followed by the parameters in the table |
 | `precondition` | Any option | Table `{function, parameters}` | Shows the option if precondition returns `true`, hides if precondition returns `false` |
 | `functor` | Any option | Table `{function, parameters}` | Executes a function when the option's changes are applied. The value of the option is added to the end of the parameters list |
 | `postcondition` | Any option with defined `functor` | Table `{function, parameters}` | If `postcondition` returns `true`, executes functor; otherwise, does not execute the functor |
@@ -443,35 +481,43 @@ This is set up for the generic mcm.script example above.
 <text>Text shown by any option with `text = "ui_mcm_title_example_example"`, which would be all of the slides</text>
 </string>
 
-<string id="ui_mcm_example_one_1check1">
+<string id="ui_mcm_menu_example_one">
+<text>Name of the page example_one</text>
+</string>
+
+<string id="ui_mcm_example_example_example_one_1check1">
 <text>Name of the 1check1 option</text>
 </string>
 
-<string id="ui_mcm_example_one_1check1_desc">
+<string id="ui_mcm_example_example_example_one_1check1_desc">
 <text>Tooltip of the 1check1 option</text>
 </string>
 
-<string id="ui_mcm_example_one_1keybind2">
+<string id="ui_mcm_example_example_example_one_1keybind2">
 <text>Name of the 1keybind2 option</text>
 </string>
 
-<string id="ui_mcm_example_one_1keybind2_desc">
+<string id="ui_mcm_example_example_example_one_1keybind2_desc">
 <text>Tooltip of the 1keybind2 option</text>
 </string>
 
-<string id="ui_mcm_example_one_2slider1">
+<string id="ui_mcm_menu_example_two">
+<text>Name of the page example_two</text>
+</string>
+
+<string id="ui_mcm_example_example_example_two_2slider1">
 <text>Name of the 2slider1 option</text>
 </string>
 
-<string id="ui_mcm_example_one_2slider1_desc">
+<string id="ui_mcm_example_example_example_two_2slider1_desc">
 <text>Tooltip of the 2slider1 option</text>
 </string>
 
-<string id="ui_mcm_example_one_2radio2">
+<string id="ui_mcm_example_example_example_two_2radio2">
 <text>Name of the 2radio2 option</text>
 </string>
 
-<string id="ui_mcm_example_one_2radio2_desc">
+<string id="ui_mcm_example_example_example_two_2radio2_desc">
 <text>Tooltip of the 2radio2 option</text>
 </string>
 

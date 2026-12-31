@@ -187,6 +187,72 @@
 
 
 
+	<string id="ui_mcm_menu_mcm_changed">
+		<text>Changed options</text>
+	</string>
+	<string id="ui_mcm_menu_mcm_profiles">
+		<text>Profiles</text>
+	</string>
+	<string id="ui_mcm_mcm_desc_changed">
+		<text>Options that are not at the default value of their addon. A modpack can change these too, so not all of them are yours. Click one to go to its page.</text>
+	</string>
+	<string id="ui_mcm_mcm_changed_none">
+		<text>Every option is at its default value.</text>
+	</string>
+	<string id="ui_mcm_mcm_desc_profiles">
+		<text>Save the applied options of all addons in a profile and load them later. A loaded profile shows up as pending changes: press Apply to use it, or cancel to forget it. Options that are hidden at that moment are left alone. If they depend on another option of the profile, apply it and load it again. The profiles are files named mcm_profile_1.ltx to mcm_profile_3.ltx in the appdata folder.</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_slot">
+		<text>Profile %s: %s</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_info">
+		<text>%s, %s options</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_empty">
+		<text>empty</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_save">
+		<text>Save</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_overwrite">
+		<text>Click again to overwrite</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_load">
+		<text>Load</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_saved">
+		<text>Profile %s saved with %s options.</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_loaded">
+		<text>Profile %s loaded. Pending changes: %s. Options left alone: %s.</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_error">
+		<text>The profile file could not be read or written, see the log.</text>
+	</string>
+	<string id="ui_mcm_mcm_broken_addons">
+		<text>These addons have an error in their options and are not listed, see the log:</text>
+	</string>
+	<string id="ui_mcm_option_error">
+		<text>%s: this option has an error, see the log.</text>
+	</string>
+	<string id="ui_mcm_tip_default">
+		<text>Default: %s (right click this name to restore it)</text>
+	</string>
+	<string id="ui_mcm_tip_was">
+		<text>Default: %s</text>
+	</string>
+	<string id="ui_mcm_tip_on">
+		<text>on</text>
+	</string>
+	<string id="ui_mcm_tip_off">
+		<text>off</text>
+	</string>
+	<string id="ui_mcm_tip_key_users">
+		<text>This key is also used by:\n%s</text>
+	</string>
+	<string id="ui_mcm_tip_key_game">
+		<text>The game itself</text>
+	</string>
 
 </string_table>
 

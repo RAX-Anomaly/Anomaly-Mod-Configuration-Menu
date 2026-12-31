@@ -280,6 +280,72 @@
 
 
 
+	<string id="ui_mcm_menu_mcm_changed">
+		<text>Изменённые настройки</text>
+	</string>
+	<string id="ui_mcm_menu_mcm_profiles">
+		<text>Профили</text>
+	</string>
+	<string id="ui_mcm_mcm_desc_changed">
+		<text>Настройки, значение которых отличается от значения по умолчанию в самом моде. Сборка тоже могла их изменить. Нажмите на настройку, чтобы открыть её страницу.</text>
+	</string>
+	<string id="ui_mcm_mcm_changed_none">
+		<text>Все настройки имеют значения по умолчанию.</text>
+	</string>
+	<string id="ui_mcm_mcm_desc_profiles">
+		<text>Сохраните применённые настройки всех модов в профиль и загрузите их позже. Загруженный профиль появляется как неприменённые изменения: примените их или отмените. Настройки, скрытые в этот момент, не изменяются. Если они зависят от другой настройки профиля, примените его и загрузите ещё раз. Профили хранятся в папке appdata, в файлах от mcm_profile_1.ltx до mcm_profile_3.ltx.</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_slot">
+		<text>Профиль %s: %s</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_info">
+		<text>%s, настроек: %s</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_empty">
+		<text>пусто</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_save">
+		<text>Сохранить</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_overwrite">
+		<text>Нажмите ещё раз, чтобы перезаписать</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_load">
+		<text>Загрузить</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_saved">
+		<text>Профиль %s сохранён, настроек: %s.</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_loaded">
+		<text>Профиль %s загружен. Неприменённых изменений: %s. Пропущено настроек: %s.</text>
+	</string>
+	<string id="ui_mcm_mcm_profile_error">
+		<text>Не удалось прочитать или записать файл профиля, подробности в логе.</text>
+	</string>
+	<string id="ui_mcm_mcm_broken_addons">
+		<text>В настройках этих модов есть ошибка, они не показаны, подробности в логе:</text>
+	</string>
+	<string id="ui_mcm_option_error">
+		<text>%s: ошибка в этой настройке, подробности в логе.</text>
+	</string>
+	<string id="ui_mcm_tip_default">
+		<text>По умолчанию: %s (ПКМ по названию, чтобы вернуть)</text>
+	</string>
+	<string id="ui_mcm_tip_was">
+		<text>По умолчанию: %s</text>
+	</string>
+	<string id="ui_mcm_tip_on">
+		<text>вкл.</text>
+	</string>
+	<string id="ui_mcm_tip_off">
+		<text>выкл.</text>
+	</string>
+	<string id="ui_mcm_tip_key_users">
+		<text>Эта клавиша также используется:\n%s</text>
+	</string>
+	<string id="ui_mcm_tip_key_game">
+		<text>Сама игра</text>
+	</string>
 
 </string_table>
 
