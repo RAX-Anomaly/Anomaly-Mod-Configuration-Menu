@@ -75,10 +75,12 @@ function MCM_Log:__init(prefix)
 end
 
 function MCM_Log:Open_file()
-	if (not files[self.fname]) and logging_enabled then	
+	if (not files[self.fname]) and logging_enabled and not self.open_failed then	
+		if lfs then lfs.mkdir(PATH) end -- io.open does not create folders
 		local file, msg = io.open(PATH.."/"..self.fname.."_"..ui_mcm.get_session_id()..".log","a+")
 		if not file then
-			printf("!ERROR MCM Logs unable to create log file. Manualy creating the directory appdata/logs/mcm/ may solve this issue.")
+			self.open_failed = true -- this runs for every line, one message is enough
+			printf("!ERROR MCM Logs unable to create log file: %s", msg)
 			return
 		end
 		files[self.fname] = file	
@@ -184,9 +186,15 @@ function close_logs()
 		local flist = f:file_list_open_ex("$mcmlogs$",bit_or(FS.FS_ListFiles,FS.FS_RootOnly),fname.."*")
 		local f_cnt = flist:Size()
 		flist:Sort(5)
-		for	it=2, f_cnt-1 do
-			local file = flist:GetAt(it)
-			pcall(function() f:file_delete(f:update_path("$mcmlogs$",file:NameFull())) end)
+		local own_logs = 0
+		for	it=0, f_cnt-1 do
+			local log_name = flist:GetAt(it):NameFull()
+			if log_name:lower():match("^(.*)_%d+%.log$") == fname:lower() then -- the list also has scripts whose name starts with fname
+				own_logs = own_logs + 1
+				if own_logs > NUMLOGS then
+					pcall(function() f:file_delete(f:update_path("$mcmlogs$",log_name)) end)
+				end
+			end
 		end
 	end
 
@@ -210,9 +218,9 @@ end
 local function on_option_change(mcm)
 	if mcm then
 	 NUMLOGS = axr_main.config:r_value("mcm", mcm_path.."numlogs", 2, 2)
-	 LOG_SAVE_FREQUENCY = axr_main.config:r_value("mcm", mcm_path.."savefreq", 2, 2)
+	 LOG_SAVE_FREQUENCY = axr_main.config:r_value("mcm", mcm_path.."savefreq", 2, 1000)
 	 CONTINUOUS_ENABLED = axr_main.config:r_value("mcm", mcm_path.."continuous", 1, false)
-	 TIMESTAMP_FREQ = axr_main.config:r_value("mcm", mcm_path.."timestamp", 2, 2)
+	 TIMESTAMP_FREQ = axr_main.config:r_value("mcm", mcm_path.."timestamp", 2, 1000)
 	 logging_enabled = axr_main.config:r_value("mcm", mcm_path.."enable", 1, true)
 	
 	end
