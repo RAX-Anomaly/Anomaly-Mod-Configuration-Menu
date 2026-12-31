@@ -268,13 +268,10 @@ Example:
 -- for some group called groupID
 { id = "somelist", type = "radio_h", val = 2, content = { {0, "somelist_off"}, {1, "somelist_half"}, {2, "somelist_full"} }, def = 0 }
 ```
- In this example, you would need to provide three translation strings:
+In this example, you would need to provide three translation strings. MCM uses the first of these that exists, `[path]` is the path of the option with `_` instead of `/`:
 
-- `ui_mcm_lst_somelist_off`
-- `ui_mcm_lst_somelist_half`
-- `ui_mcm_lst_somelist_full`
-
-Because all lists and radio button elements share the same prefix, `ui_mcm_lst`, it is important that the value string ID is something unique.
+1. `ui_mcm_[path]_lst_[string ID]` belongs to this option only: `ui_mcm_groupID_somelist_lst_somelist_off`, `..._half` and `..._full`. Older versions of MCM only find it without the `ui_mcm_` at the start.
+2. `ui_mcm_lst_[string ID]` is shared by all lists and radio buttons of all addons: `ui_mcm_lst_somelist_off`, `..._half` and `..._full`. It works in every version and several options can use the same strings, but the string ID has to be unique.
 
 ### <a name="optional-parameters"></a>Optional parameters
 These parameters are entirely optional, and can be used for further customization.
@@ -370,7 +367,7 @@ Single, double or long press, radio button:
 ```lua
 {id = "mode", type = ui_mcm.kb_mod_radio, val = 2, def = 0, hint = "mcm_kb_mode" , content= { {0,"mcm_kb_mode_press"} , {1,"mcm_kb_mode_dtap"} , {2,"mcm_kb_mode_hold"}}},
 ```
-Single, double or long press, radio button:
+Single, double or long press, list:
 ```lua
 {id = "mode", type = ui_mcm.kb_mod_list, val = 2, def = 0, hint = "mcm_kb_mode" , content= { {0,"mcm_kb_mode_press"} , {1,"mcm_kb_mode_dtap"} , {2,"mcm_kb_mode_hold"}}},
 ```
@@ -443,35 +440,43 @@ This is set up for the generic mcm.script example above.
 <text>Text shown by any option with `text = "ui_mcm_title_example_example"`, which would be all of the slides</text>
 </string>
 
-<string id="ui_mcm_example_one_1check1">
+<string id="ui_mcm_menu_example_one">
+<text>Name of the page example_one</text>
+</string>
+
+<string id="ui_mcm_example_example_example_one_1check1">
 <text>Name of the 1check1 option</text>
 </string>
 
-<string id="ui_mcm_example_one_1check1_desc">
+<string id="ui_mcm_example_example_example_one_1check1_desc">
 <text>Tooltip of the 1check1 option</text>
 </string>
 
-<string id="ui_mcm_example_one_1keybind2">
+<string id="ui_mcm_example_example_example_one_1keybind2">
 <text>Name of the 1keybind2 option</text>
 </string>
 
-<string id="ui_mcm_example_one_1keybind2_desc">
+<string id="ui_mcm_example_example_example_one_1keybind2_desc">
 <text>Tooltip of the 1keybind2 option</text>
 </string>
 
-<string id="ui_mcm_example_one_2slider1">
+<string id="ui_mcm_menu_example_two">
+<text>Name of the page example_two</text>
+</string>
+
+<string id="ui_mcm_example_example_example_two_2slider1">
 <text>Name of the 2slider1 option</text>
 </string>
 
-<string id="ui_mcm_example_one_2slider1_desc">
+<string id="ui_mcm_example_example_example_two_2slider1_desc">
 <text>Tooltip of the 2slider1 option</text>
 </string>
 
-<string id="ui_mcm_example_one_2radio2">
+<string id="ui_mcm_example_example_example_two_2radio2">
 <text>Name of the 2radio2 option</text>
 </string>
 
-<string id="ui_mcm_example_one_2radio2_desc">
+<string id="ui_mcm_example_example_example_two_2radio2_desc">
 <text>Tooltip of the 2radio2 option</text>
 </string>
 

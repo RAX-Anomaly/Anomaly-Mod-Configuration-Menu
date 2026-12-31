@@ -107,9 +107,8 @@
 	
 --]]
 
-VERSION = "1.7.1"
+VERSION = "1.7.2"
 MCM_DEBUG = axr_main.config:r_value("mcm", "mcm/mcm_log/debug_logging2", 1, false)
-local enable_debug_prints = true
 local enable_ui_functors = true -- feature killswitch
 
 ------------------------------------------------------------
@@ -149,18 +148,27 @@ local clr_tree = {
 
 local dbg = nil
 function print_dbg(...)
-	if (not dbg) and MCM_DEBUG and mcm_log then
+	if not MCM_DEBUG then return end
+	if (not dbg) and mcm_log then
 		dbg = mcm_log.new("DBG")
-		dbg.enabled = MCM_DEBUG
+		dbg.enabled = true
 		dbg.continuous = true
 	end
 	if dbg then
 		dbg:log(...)
 	end
 	
-	if enable_debug_prints then
-		printf(...)
+	printf(...)
+end
+
+-- exec for functors that MCM passes something to. exec(unpack(functor), ...) would drop the parameters that the addon put
+-- in the functor, they come last so that the ones of MCM stay where addons expect them
+local function exec_with(functor, ...)
+	local args, n = {...}, select("#", ...)
+	for i=2,#functor do
+		args[n + i - 1] = functor[i]
 	end
+	return exec(functor[1], unpack(args, 1, n + #functor - 1))
 end
 
 function ui_functors_enabled()
@@ -192,6 +200,7 @@ local key_by_path = {}
 local paths_by_key = {}
 local gathering = false
 local mod_name_length = 40
+local GUI -- the open MCM window, false or nil when closed
 
 AddScriptCallback("mcm_option_change")
 AddScriptCallback("mcm_option_reset")
@@ -290,7 +299,7 @@ function init_opt_coder(kb_meta)
 					temp.id = temp.id .. "_"..keybind_count
 					temp.kb_path = path
 					temp.curr = {get,path}
-					temp.hint = temp.hint or id.."_"..gr[i].id
+					temp.hint = temp.hint or s_gsub(path, _opt_, "_")
 					temp.functor = {function(p,v) set(p,v) update_conflict(p,v) end, path  }
 					if path:find("mcm/key_wrapper/") then
 						temp.precondition = {function() return false end} --temp.precondition = {get, path:sub(1, -).."enable"}
@@ -434,7 +443,7 @@ local function set_conflict(ck)
 end
 
 function update_conflict(path, key)
-	key = tonumber(key)
+	key = tonumber(key) or -1
 	local old_key = key_by_path[path]
 		print_dbg("path:%s, key:%s, old:%s", path, key, old_key)
 
@@ -442,9 +451,7 @@ function update_conflict(path, key)
 	key_by_path[path] = key
 	if old_key then
 		paths_by_key[old_key][path] = nil
-		if paths_by_key[old_key].conflict then -- if this key used to have a conflict see if it can be clered
-			set_conflict(old_key)
-		end
+		set_conflict(old_key) -- also clears the "one user" state when nothing is bound to this key anymore
 	end
 	if not paths_by_key[key] then
 		paths_by_key[key] = {}
@@ -546,9 +553,8 @@ function simple_press(id, key, functor,...)
 	hold[key] = hold[key] or {}
 	hold[key]["mcm_single_"..id] = tg
 	local dtaptime = get("mcm/mcm_kb/mcm_kb_main/dtaptime2")
-	if dtap then
-		RemoveTimeEvent("mcm_single_press",id.."_mcm_single_"..key)
-	else
+	RemoveTimeEvent("mcm_single_press",id.."_mcm_single_"..key) -- CreateTimeEvent ignores an id that is still pending
+	if not dtap then
 		CreateTimeEvent("mcm_single_press",id.."_mcm_single_"..key,(dtaptime*1.1)/1000,execute_if_not_held,id, key, functor,...)
 	end
 
@@ -762,11 +768,28 @@ end
 --------------------
 
 
+-- Text of a list, preset or radio entry
+local function entry_text(id, entry, v)
+	local str = entry[2] or tostring(entry[1])
+	if not v.no_str then
+		local own = s_gsub(id, _opt_, "_") .. opt_str_lst_in .. str
+		if has_translation(own) then
+			str = own
+		elseif has_translation(opt_str .. own) then
+			str = opt_str .. own
+		elseif has_translation(opt_str_lst .. str) then
+			str = opt_str_lst .. str
+		else
+			str = own
+		end
+	end
+	return game.translate_string(str)
+end
+
 --===========================================================
 --//////////////////////// OPTIONS //////////////////////////
 --===========================================================
 UIMCM = {} --old monkey patch black hole
-local GUI
 class "UI_MCM" (CUIScriptWnd)
 
 function UI_MCM:__init() super()
@@ -947,9 +970,22 @@ function UI_MCM:Reset_opt(curr_tree, path, flags)
 	flags = flags or {}
 	local xml = self.xml
 	self.scroll_opt:Clear()
-	
+
+	-- Forget the controls of the previous page, Clear() just destroyed them
+	self.k_binder = nil
+	self.k_timer = 0
+	self.key_input = nil
+	empty_table(self._Cap)
+	empty_table(self._Check)
+	empty_table(self._List)
+	empty_table(self._Input)
+	empty_table(self._Track)
+	empty_table(self._Radio)
+	empty_table(self._Hint)
+
 	-- If options tree has a precondition that must be met, don't show it if it returns false
 	if curr_tree.precondition and (not exec(unpack(curr_tree.precondition))) then
+		self:Register_Preset({}) -- hides the preset list
 		if curr_tree.output then
 			local _txt = xml:InitTextWnd("elements:block", nil)
 			_txt:SetText( game.translate_string(curr_tree.output) )
@@ -958,13 +994,6 @@ function UI_MCM:Reset_opt(curr_tree, path, flags)
 			_txt:SetAutoDelete(false)
 		end
 	else
-		
-		
-		self.k_binder = nil
-		self.k_timer = 0
-		self.key_input = nil
-
-		
 		-- Presets
 		self:Register_Preset(curr_tree)
 		
@@ -974,15 +1003,7 @@ function UI_MCM:Reset_opt(curr_tree, path, flags)
 		else
 			flags.apply_to_all = nil
 		end
-		
-		empty_table(self._Cap)
-		empty_table(self._Check)
-		empty_table(self._List)
-		empty_table(self._Input)
-		empty_table(self._Track)
-		empty_table(self._Radio)
-		empty_table(self._Hint)
-		
+
 		for i=1,#curr_tree.gr do
 			-- Check preconditions
 			local to_hide = curr_tree.gr[i].precondition and (not exec(unpack(curr_tree.gr[i].precondition)))
@@ -1137,7 +1158,7 @@ function UI_MCM:Register_Line(xml, handler, v)
 		local flags = {
 			etype 		= "line",
 		}
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 	
 	return (line:GetHeight() + 10)
@@ -1165,7 +1186,7 @@ function UI_MCM:Register_Image(xml, handler, v)
 		local flags = {
 			etype 		= "image",
 		}
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 	
 	return pic:GetHeight()
@@ -1209,7 +1230,7 @@ function UI_MCM:Register_Slide(xml, handler, v)
 		local flags = {
 			etype 		= "slide",
 		}
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 
 	return (pic:GetHeight() + 20)
@@ -1231,7 +1252,7 @@ function UI_MCM:Register_Title(xml, handler, v)
 		local flags = {
 			etype 		= "title",
 		}
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 
 	return title:GetHeight()
@@ -1254,7 +1275,7 @@ function UI_MCM:Register_Desc(xml, handler, v)
 		local flags = {
 			etype 		= "desc",
 		}
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 
 	return desc:GetHeight()
@@ -1300,7 +1321,7 @@ function UI_MCM:Register_Check(xml, handler, path, opt, v, flags)
 		flags.etype 	= "check"
 		flags.path 		= path 		-- MCM menu path
 		flags.opt		= opt 		-- MCM option ID
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 	
 	return h
@@ -1432,7 +1453,7 @@ function UI_MCM:Callback_Button(ctrl, path, opt, v)
 	if v.functor_ui then
 		local id = cc(path , opt)
 		print_dbg("- Executing functor_ui of [%s]",id)
-		exec(unpack(v.functor_ui),self)
+		exec_with(v.functor_ui,self)
 	end
 	if v.functor then
 		local id = cc(path , opt)
@@ -1462,24 +1483,20 @@ function UI_MCM:Register_List(xml, handler, path, opt, v, flags)
 	local idx
 	local value = self:GetValue(path, opt, v, flags)
 	local content = self:GetContent(path, opt, v)
-	local opt_string = s_gsub(id, _opt_, "_")..opt_str_lst_in
 	
 	-- Setup
 	for i=1,#content do 
-		local str_2 = content[i][2] or tostring(content[i][1])
-		local str = v.no_str and str_2 or (not has_translation(opt_string..str_2)) and has_translation(opt_str_lst .. str_2) and opt_str_lst .. str_2 or opt_string..str_2
-		ctrl:AddItem( game.translate_string(str), i)
+		ctrl:AddItem( entry_text(id, content[i], v), i)
 		
-		if content[i][1] == value then
+		if tostring(content[i][1]) == tostring(value) then -- val = 0 reads numbers back as text
 			idx = i
 		end
 	end
+	local unknown = (idx == nil) and (value ~= nil) -- show the real value, not the first entry
 	idx = idx or 1
 	--printf(path.." ".. idx)
-	local str_2 = content[idx][2] or tostring(content[idx][1])
-	local str = v.no_str and str_2 or (not has_translation(opt_string..str_2)) and has_translation(opt_str_lst .. str_2) and opt_str_lst .. str_2 or opt_string..str_2
 	ctrl:enable_id( idx )
-	ctrl:SetText( game.translate_string(str) )
+	ctrl:SetText( unknown and tostring(value) or entry_text(id, content[idx], v) )
 	
 	-- Register
 	local id_ctrl = self:Stacker(path, opt, v)
@@ -1501,7 +1518,7 @@ function UI_MCM:Register_List(xml, handler, path, opt, v, flags)
 		flags.etype 	= "list"
 		flags.path 		= path 		-- MCM menu path
 		flags.opt		= opt 		-- MCM option ID
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 	
 	return h
@@ -1534,23 +1551,19 @@ function UI_MCM:Register_Preset_New(xml, handler, path, opt, v, flags)
 	local idx
 	local value = self:GetValue(path, opt, v, flags)
 	local content = self:GetContent(path, opt, v)
-	local opt_string = s_gsub(id, _opt_, "_")..opt_str_lst_in
 	-- Setup
 	for i=1,#content do 
-		local str_2 = content[i][2] or tostring(content[i][1])
-		local str = v.no_str and str_2 or (not has_translation(opt_string..str_2)) and has_translation(opt_str_lst .. str_2) and opt_str_lst .. str_2 or opt_string..str_2
-		ctrl:AddItem( game.translate_string(str), i)
+		ctrl:AddItem( entry_text(id, content[i], v), i)
 		
-		if content[i][1] == value then
+		if tostring(content[i][1]) == tostring(value) then -- val = 0 reads numbers back as text
 			idx = i
 		end
 	end
+	local unknown = (idx == nil) and (value ~= nil) -- show the real value, not the first entry
 	idx = idx or 1
 	--printf(path.." ".. idx)
-	local str_2 = content[idx][2] or tostring(content[idx][1])
-	local str = v.no_str and str_2 or (not has_translation(opt_string..str_2)) and has_translation(opt_str_lst .. str_2) and opt_str_lst .. str_2 or opt_string..str_2
 	ctrl:enable_id( idx )
-	ctrl:SetText( game.translate_string(str) )
+	ctrl:SetText( unknown and tostring(value) or entry_text(id, content[idx], v) )
 	
 	-- Register
 	local id_ctrl = self:Stacker(path, opt, v)
@@ -1572,7 +1585,7 @@ function UI_MCM:Register_Preset_New(xml, handler, path, opt, v, flags)
 		flags.etype 	= "preset"
 		flags.path 		= path 		-- MCM menu path
 		flags.opt		= opt 		-- MCM option ID
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 	
 	return h
@@ -1661,7 +1674,7 @@ function UI_MCM:Register_Input(xml, handler, path, opt, v, flags)
 		flags.etype		= "input"
 		flags.path 		= path 		-- MCM menu path
 		flags.opt		= opt 		-- MCM option ID
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 
 	return h
@@ -1679,7 +1692,7 @@ function UI_MCM:Callback_Input(ctrl, path, opt, v)
 			ctrl:SetText( self:GetCurrentValue(path, opt, v) or self:GetDefaultValue(path, opt, v) )
 			return
 		end
-		value = clamp(value, v.min, v.max)
+		value = clamp(value, v.min or value, v.max or value)
 	end
 	
 	self:CacheValue(path, opt, value, v)
@@ -1743,7 +1756,7 @@ function UI_MCM:Register_Track(xml, handler, path, opt, v, flags)
 		flags.etype		= "track"
 		flags.path 		= path  	-- MCM menu path
 		flags.opt		= opt 		-- MCM option ID
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 
 	return h
@@ -1785,7 +1798,6 @@ function UI_MCM:Register_Radio(xml, handler, path, opt, v, typ, flags)
 	local v_factor = typ and 0 or 1
 	local h1, h2 = 0, 0
 	--printf("offset: %s - h_factor: %s - v_factor: %s - num: %s", offset, h_factor, v_factor, num)
-	local opt_string = s_gsub(id, _opt_, "_")..opt_str_lst_in
 	for i=1,num do 
 	
 		-- Buttons
@@ -1799,9 +1811,7 @@ function UI_MCM:Register_Radio(xml, handler, path, opt, v, typ, flags)
 		local pos2 = txt:GetWndPos()
 		h2 = h_factor * txt:GetHeight()
 		txt:SetWndPos(vector2():set( pos2.x + ((i-1) * offset * h_factor) , pos2.y - (v_factor * 30) + ((i-1) * offset * v_factor) ))
-		local str_2 = content[i][2] or tostring(content[i][1])
-		local str = v.no_str and str_2 or (not has_translation(opt_string..str_2)) and has_translation(opt_str_lst .. str_2) and opt_str_lst .. str_2 or opt_string..str_2
-		txt:SetText( game.translate_string(str) )
+		txt:SetText( entry_text(id, content[i], v) )
 		txttbl[i] = txt
 		if (h1 + h2 > h) then
 			h = h1 + h2
@@ -1813,7 +1823,7 @@ function UI_MCM:Register_Radio(xml, handler, path, opt, v, typ, flags)
 	
 	local id_ctrl = self:Stacker(path, opt, v)
 	for i=1,num do 
-		if (content[i][1] == value) then
+		if tostring(content[i][1]) == tostring(value) then
 			ctrl[i]:SetCheck(true)
 		else
 			ctrl[i]:SetCheck(false)
@@ -1843,7 +1853,7 @@ function UI_MCM:Register_Radio(xml, handler, path, opt, v, typ, flags)
 		flags.hvtype 	= str 		-- "horz" or "vert"
 		flags.path 		= path  	-- MCM menu path
 		flags.opt		= opt 		-- MCM option ID
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,ctrltbl,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 
 	return h
@@ -1880,7 +1890,7 @@ end
 function UI_MCM:Callback_BtnAll(ctrl, path, opt, v, flags)
 	local id = cc(path , opt)
 	local group = flags.group
-	local value = self:GetValue(path, opt, v, flags)
+	local value = self:GetValue(path, opt, v) -- without flags, they still say "default" after OnButton_Default
 	
 	-- Set same value for identical options of same group
 	local function set_in_group(p, group, path, opt, value)
@@ -2029,7 +2039,7 @@ function UI_MCM:Register_Tree(tr, path, group, idx)
 		local btn_idx = 0
 		for i=1,#group do
 			local str =  game.translate_string(group[i].text or opt_str_menu .. group[i].id)
-			if not (tr == 1 and i > 1 and self.search_filter and not string.find(string.lower(str), string.lower(self.search_filter))) then
+			if not (tr == 1 and i > 1 and self.search_filter and not string.find(string.lower(str), string.lower(self.search_filter), 1, true)) then
 				local _st = xml:InitStatic("main:st_tree", nil)
 
 				btn_idx = btn_idx+1	
@@ -2155,9 +2165,6 @@ function UI_MCM:GetValue(path, opt, v, flags)
 	end
 	
 	if (value ~= nil) or (flags and flags.def) then
-		if (value ~= nil) and (v.type == "track") then
-			value = clamp(value, v.min, v.max)
-		end
 		self:CacheValue(path, opt, value, v)
 	end
 	if (value == nil) then
@@ -2186,7 +2193,7 @@ function UI_MCM:GetDefaultValue(path, opt, v)
 	
 	-- We cache default values for the first time, so current values rely on them up later
 	-- because some default values are randomized and player might not touch them, thus causing randomized effects where they are used in-game
-	if (axr_main.config:r_value(opt_section, id, v.val) == nil) and (value ~= nil) then
+	if (not v.curr) and (axr_main.config:r_value(opt_section, id, v.val) == nil) and (value ~= nil) then -- options with curr are stored elsewhere
 		axr_main.config:w_value(opt_section, id, value)
 		self.Save_AXR = true
 	end
@@ -2275,15 +2282,22 @@ end
 
 function UI_MCM:CacheValue(path, opt, value, v)
 	local id = cc(path , opt)
+	local asked = value
+	if type(value) == "number" and v and v.type == "track" and v.min and v.max then
+		value = clamp(value, v.min, v.max) -- presets can be out of range
+	end
 	
 	-- Do a backup of current values first
 	if (opt_backup[id] == nil) then
-		opt_backup[id] = self:GetValue(path, opt, v)
+		opt_backup[id] = self:GetCurrentValue(path, opt, v) -- GetValue would hide that a stored value is out of range
+		if (opt_backup[id] == nil) then
+			opt_backup[id] = self:GetValue(path, opt, v)
+		end
 		print_dbg("# Backup [%s] = %s", id, opt_backup[id])
 	end
 	
 	-- Cache changed values
-	if (value ~= nil) and (value ~= opt_backup[id]) then
+	if (value ~= nil) and (value ~= opt_backup[id]) and (asked ~= opt_backup[id]) then
 		opt_temp[id] = value
 		print_dbg("/ Cached [%s] = %s", id, value)
 	else
@@ -2304,7 +2318,7 @@ function UI_MCM:CacheValue(path, opt, value, v)
 	-- Update state
 	self:UpdatePending()
 	if enable_ui_functors and v and v.on_selection_functor then
-		ui_mcm.exec(unpack(v.on_selection_functor),path,opt,value,v)
+		exec_with(v.on_selection_functor,path,opt,value,v)
 	end
 	-- If the on_selection_functor attribute contains a functor, pass a copy of the same args to it
 end
@@ -2315,10 +2329,11 @@ function UI_MCM:Stacker(path, opt, v)
 -- This is bad because callbacks are still attached to the old controls, any fresh controls that get assigned to those ids will be inactive as a result
 -- My solution is this function to generate unique id each time a control is created
 
-	if (not v.stack) then v.stack = 0 end
-	v.stack = v.stack + 1
+	-- The count is kept in the window, the options table gets copied (see last_curr_tree) and the copies would repeat ids
+
+	self.stack = (self.stack or 0) + 1
 	
-	return cc( cc(path , opt) , v.stack)
+	return cc( cc(path , opt) , self.stack)
 end
 
 function UI_MCM:UpdatePending()
@@ -2348,7 +2363,7 @@ function UI_MCM:OnButton_Reset()
 	if self.last_path and self.last_curr_tree and is_not_empty(opt_temp) then
 		local to_reset
 		for id, val in pairs(opt_temp) do
-			if s_find(id,self.last_path) then
+			if id:sub(1, #self.last_path + 1) == cc(self.last_path, "") then
 				to_reset = true
 				opt_temp[id] = nil
 				
@@ -2481,6 +2496,8 @@ function UI_MCM:On_Accept()
 		SendScriptCallback("mcm_option_change", self.Changes )
 	end
 
+	MCM_DEBUG = get("mcm/mcm_log/debug_logging2")
+
 	-- Clear cache
 	empty_table(opt_temp)
 	empty_table(opt_backup)
@@ -2533,6 +2550,9 @@ function UI_MCM:On_Cancel()
 	self.Need_Restart = false
 	self.Save_CFG = false
 
+	for id in pairs(opt_backup) do -- values can change while MCM is closed
+		if opt_temp[id] == nil then opt_backup[id] = nil end -- a pending change still needs its original value
+	end
 	GUI = false
 	Unregister_UI("UI_MCM")
 end
@@ -2551,8 +2571,8 @@ end
 
 function UI_MCM:OnSearch()
 	local value = self.mod_search:GetText()
-	if not value or value == "" then
-		self.search_filter = nil
+	if not value or value == "" or value == game.translate_string("ui_mcm_menu_search") then
+		value = nil
 		self.mod_search:SetText(game.translate_string("ui_mcm_menu_search"))
 	end
 	self.search_filter = value
@@ -2889,13 +2909,13 @@ end
 	- Define: ( table {function, parameters} )
 	- Used by: option elements: ALL except keybind, with the defined functor
 	- Used by: support elements: ALL
-		Passes handling elements and metadata back to the defined functor for UI customization
+		Passes handling elements and metadata back to the defined functor for UI customization, followed by the parameters in the table
 		For ADVANCED scripting use only - see below
 		
 	[on_selection_functor]
 	- Define: ( table {function, parameters} )
 	- Used by option elements: ALL, with the defined functor
-		Execute a defined functor upon any live selection of a new option value
+		Execute a defined functor upon any live selection of a new option value, the parameters in the table come after the ones MCM passes
 		For ADVANCED scripting use only - see below
 
 	[curr]
@@ -3050,15 +3070,15 @@ end
 	The following option entries have translation stings provided by MCM and are setup to be ignored by pre 1.6.0 versions of MCM
 		Note the keybind conflict identification in MCM does NOT look for these and reports conflict on the keybind value alone.
 		
-		With shift and control, radio buton style
+		With shift and control, radio button style
 	        {id = "modifier", type = ui_mcm.kb_mod_radio, val = 2, def = 0, hint = "mcm_kb_modifier" , content= { {0,"mcm_kb_mod_none"} , {1,"mcm_kb_mod_shift"} , {2,"mcm_kb_mod_ctrl"},{3,"mcm_kb_mod_alt"}}},
 		With shift and control, list style
 	        {id = "modifier", type = ui_mcm.kb_mod_list, val = 2, def = 0, hint = "mcm_kb_modifier" , content= { {0,"mcm_kb_mod_none"} , {1,"mcm_kb_mod_shift"} , {2,"mcm_kb_mod_ctrl"},{3,"mcm_kb_mod_alt"}}},
 		
 		
-		Single double or long press,  , radio buton style
+		Single double or long press, radio button style
             {id = "mode", type = ui_mcm.kb_mod_radio, val = 2, def = 0, hint = "mcm_kb_mode" , content= { {0,"mcm_kb_mode_press"} , {1,"mcm_kb_mode_dtap"} , {2,"mcm_kb_mode_hold"}}},
-		Single double or long press,  , radio buton style
+		Single double or long press, list style
             {id = "mode", type = ui_mcm.kb_mod_list, val = 2, def = 0, hint = "mcm_kb_mode" , content= { {0,"mcm_kb_mode_press"} , {1,"mcm_kb_mode_dtap"} , {2,"mcm_kb_mode_hold"}}},
 
 	An example script making use of all of these can be found at: https://github.com/RAX-Anomaly/MiniMapToggle/blob/main/gamedata/scripts/mini_map_toggle_mcm.script
@@ -3239,7 +3259,7 @@ end
 	[radio]
 		Handlers
 		- cap: Static container for the localized text caption
-		- txt: Table of TextWnd containers for the radio options
+		- txttbl: Table of TextWnd containers for the radio options
 		- ctrltbl: Table of radio button input controls
 		Flags
 		- num_opts: the number of radio button options in the above tables

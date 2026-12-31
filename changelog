@@ -65,3 +65,17 @@ Change History:
 			Addon list (left most navigation menu) is now searchable.
 			Longer text in the navigation menu now wraps properly.
 				In the left most menu the length is capped and a tool tip displayed with the full text
+
+	Unreleased fixes on top of 1.7.2
+			Save game specific options: loading a save turned off options that the save did not have, and options outside of the registered path were stored and restored too.
+			Key binds: a freed key was still reported as a conflict, simple_press could lose a tap that came right after another one, the Default button stored copies of the keys in axr_options.
+			Lists showed the first entry when the stored value was not one of them.
+			A value that another script changed could not be changed back in the menu. Presets keep sliders between min and max, a stored value outside of them can be corrected in the menu.
+			Reset only touches the current page. "Apply to all" after Default sends the chosen value.
+			Debug logging can be turned off, the search accepts characters like ( or -.
+			mcm_log deletes only the old logs of its own script.
+			#18 mcm_log creates the folder appdata/logs/mcm. If a log still can not be created it says why, once.
+			#31 get_gui() works inside of functors.
+			#32 functor_ui, ui_hook_functor and on_selection_functor receive the extra parameters of their table, after the ones that MCM passes.
+				ui_hook_functor of radio buttons receives the documented handlers table instead of only the table of buttons.
+			#35 #37 #38 corrected the documentation of list texts and the example strings. List texts can start with ui_mcm_ as documented.
