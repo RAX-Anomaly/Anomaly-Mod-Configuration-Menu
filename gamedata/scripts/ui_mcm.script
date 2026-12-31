@@ -109,7 +109,6 @@
 
 VERSION = "1.7.1"
 MCM_DEBUG = axr_main.config:r_value("mcm", "mcm/mcm_log/debug_logging2", 1, false)
-local enable_debug_prints = true
 local enable_ui_functors = true -- feature killswitch
 
 ------------------------------------------------------------
@@ -149,18 +148,17 @@ local clr_tree = {
 
 local dbg = nil
 function print_dbg(...)
-	if (not dbg) and MCM_DEBUG and mcm_log then
+	if not MCM_DEBUG then return end
+	if (not dbg) and mcm_log then
 		dbg = mcm_log.new("DBG")
-		dbg.enabled = MCM_DEBUG
+		dbg.enabled = true
 		dbg.continuous = true
 	end
 	if dbg then
 		dbg:log(...)
 	end
 	
-	if enable_debug_prints then
-		printf(...)
-	end
+	printf(...)
 end
 
 function ui_functors_enabled()
@@ -192,6 +190,7 @@ local key_by_path = {}
 local paths_by_key = {}
 local gathering = false
 local mod_name_length = 40
+local GUI -- the open MCM window, false or nil when closed
 
 AddScriptCallback("mcm_option_change")
 AddScriptCallback("mcm_option_reset")
@@ -763,7 +762,6 @@ end
 --//////////////////////// OPTIONS //////////////////////////
 --===========================================================
 UIMCM = {} --old monkey patch black hole
-local GUI
 class "UI_MCM" (CUIScriptWnd)
 
 function UI_MCM:__init() super()
@@ -944,9 +942,22 @@ function UI_MCM:Reset_opt(curr_tree, path, flags)
 	flags = flags or {}
 	local xml = self.xml
 	self.scroll_opt:Clear()
-	
+
+	-- Forget the controls of the previous page, Clear() just destroyed them
+	self.k_binder = nil
+	self.k_timer = 0
+	self.key_input = nil
+	empty_table(self._Cap)
+	empty_table(self._Check)
+	empty_table(self._List)
+	empty_table(self._Input)
+	empty_table(self._Track)
+	empty_table(self._Radio)
+	empty_table(self._Hint)
+
 	-- If options tree has a precondition that must be met, don't show it if it returns false
 	if curr_tree.precondition and (not exec(unpack(curr_tree.precondition))) then
+		self:Register_Preset({}) -- hides the preset list
 		if curr_tree.output then
 			local _txt = xml:InitTextWnd("elements:block", nil)
 			_txt:SetText( game.translate_string(curr_tree.output) )
@@ -955,13 +966,6 @@ function UI_MCM:Reset_opt(curr_tree, path, flags)
 			_txt:SetAutoDelete(false)
 		end
 	else
-		
-		
-		self.k_binder = nil
-		self.k_timer = 0
-		self.key_input = nil
-
-		
 		-- Presets
 		self:Register_Preset(curr_tree)
 		
@@ -971,15 +975,7 @@ function UI_MCM:Reset_opt(curr_tree, path, flags)
 		else
 			flags.apply_to_all = nil
 		end
-		
-		empty_table(self._Cap)
-		empty_table(self._Check)
-		empty_table(self._List)
-		empty_table(self._Input)
-		empty_table(self._Track)
-		empty_table(self._Radio)
-		empty_table(self._Hint)
-		
+
 		for i=1,#curr_tree.gr do
 			-- Check preconditions
 			local to_hide = curr_tree.gr[i].precondition and (not exec(unpack(curr_tree.gr[i].precondition)))
@@ -2028,7 +2024,7 @@ function UI_MCM:Register_Tree(tr, path, group, idx)
 		local btn_idx = 0
 		for i=1,#group do
 			local str =  game.translate_string(group[i].text or opt_str_menu .. group[i].id)
-			if not (tr == 1 and i > 1 and self.search_filter and not string.find(string.lower(str), string.lower(self.search_filter))) then
+			if not (tr == 1 and i > 1 and self.search_filter and not string.find(string.lower(str), string.lower(self.search_filter), 1, true)) then
 				local _st = xml:InitStatic("main:st_tree", nil)
 
 				btn_idx = btn_idx+1	
@@ -2318,10 +2314,11 @@ function UI_MCM:Stacker(path, opt, v)
 -- This is bad because callbacks are still attached to the old controls, any fresh controls that get assigned to those ids will be inactive as a result
 -- My solution is this function to generate unique id each time a control is created
 
-	if (not v.stack) then v.stack = 0 end
-	v.stack = v.stack + 1
+	-- The count is kept in the window, the options table gets copied (see last_curr_tree) and the copies would repeat ids
+
+	self.stack = (self.stack or 0) + 1
 	
-	return cc( cc(path , opt) , v.stack)
+	return cc( cc(path , opt) , self.stack)
 end
 
 function UI_MCM:UpdatePending()
@@ -2484,6 +2481,8 @@ function UI_MCM:On_Accept()
 		SendScriptCallback("mcm_option_change", self.Changes )
 	end
 
+	MCM_DEBUG = get("mcm/mcm_log/debug_logging2")
+
 	-- Clear cache
 	empty_table(opt_temp)
 	empty_table(opt_backup)
@@ -2557,8 +2556,8 @@ end
 
 function UI_MCM:OnSearch()
 	local value = self.mod_search:GetText()
-	if not value or value == "" then
-		self.search_filter = nil
+	if not value or value == "" or value == game.translate_string("ui_mcm_menu_search") then
+		value = nil
 		self.mod_search:SetText(game.translate_string("ui_mcm_menu_search"))
 	end
 	self.search_filter = value
