@@ -367,7 +367,7 @@ Single, double or long press, radio button:
 ```lua
 {id = "mode", type = ui_mcm.kb_mod_radio, val = 2, def = 0, hint = "mcm_kb_mode" , content= { {0,"mcm_kb_mode_press"} , {1,"mcm_kb_mode_dtap"} , {2,"mcm_kb_mode_hold"}}},
 ```
-Single, double or long press, radio button:
+Single, double or long press, list:
 ```lua
 {id = "mode", type = ui_mcm.kb_mod_list, val = 2, def = 0, hint = "mcm_kb_mode" , content= { {0,"mcm_kb_mode_press"} , {1,"mcm_kb_mode_dtap"} , {2,"mcm_kb_mode_hold"}}},
 ```
@@ -440,35 +440,43 @@ This is set up for the generic mcm.script example above.
 <text>Text shown by any option with `text = "ui_mcm_title_example_example"`, which would be all of the slides</text>
 </string>
 
-<string id="ui_mcm_example_one_1check1">
+<string id="ui_mcm_menu_example_one">
+<text>Name of the page example_one</text>
+</string>
+
+<string id="ui_mcm_example_example_example_one_1check1">
 <text>Name of the 1check1 option</text>
 </string>
 
-<string id="ui_mcm_example_one_1check1_desc">
+<string id="ui_mcm_example_example_example_one_1check1_desc">
 <text>Tooltip of the 1check1 option</text>
 </string>
 
-<string id="ui_mcm_example_one_1keybind2">
+<string id="ui_mcm_example_example_example_one_1keybind2">
 <text>Name of the 1keybind2 option</text>
 </string>
 
-<string id="ui_mcm_example_one_1keybind2_desc">
+<string id="ui_mcm_example_example_example_one_1keybind2_desc">
 <text>Tooltip of the 1keybind2 option</text>
 </string>
 
-<string id="ui_mcm_example_one_2slider1">
+<string id="ui_mcm_menu_example_two">
+<text>Name of the page example_two</text>
+</string>
+
+<string id="ui_mcm_example_example_example_two_2slider1">
 <text>Name of the 2slider1 option</text>
 </string>
 
-<string id="ui_mcm_example_one_2slider1_desc">
+<string id="ui_mcm_example_example_example_two_2slider1_desc">
 <text>Tooltip of the 2slider1 option</text>
 </string>
 
-<string id="ui_mcm_example_one_2radio2">
+<string id="ui_mcm_example_example_example_two_2radio2">
 <text>Name of the 2radio2 option</text>
 </string>
 
-<string id="ui_mcm_example_one_2radio2_desc">
+<string id="ui_mcm_example_example_example_two_2radio2_desc">
 <text>Tooltip of the 2radio2 option</text>
 </string>
 

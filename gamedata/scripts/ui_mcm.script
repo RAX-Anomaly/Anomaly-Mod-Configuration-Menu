@@ -107,7 +107,7 @@
 	
 --]]
 
-VERSION = "1.7.1"
+VERSION = "1.7.2"
 MCM_DEBUG = axr_main.config:r_value("mcm", "mcm/mcm_log/debug_logging2", 1, false)
 local enable_ui_functors = true -- feature killswitch
 
@@ -3070,15 +3070,15 @@ end
 	The following option entries have translation stings provided by MCM and are setup to be ignored by pre 1.6.0 versions of MCM
 		Note the keybind conflict identification in MCM does NOT look for these and reports conflict on the keybind value alone.
 		
-		With shift and control, radio buton style
+		With shift and control, radio button style
 	        {id = "modifier", type = ui_mcm.kb_mod_radio, val = 2, def = 0, hint = "mcm_kb_modifier" , content= { {0,"mcm_kb_mod_none"} , {1,"mcm_kb_mod_shift"} , {2,"mcm_kb_mod_ctrl"},{3,"mcm_kb_mod_alt"}}},
 		With shift and control, list style
 	        {id = "modifier", type = ui_mcm.kb_mod_list, val = 2, def = 0, hint = "mcm_kb_modifier" , content= { {0,"mcm_kb_mod_none"} , {1,"mcm_kb_mod_shift"} , {2,"mcm_kb_mod_ctrl"},{3,"mcm_kb_mod_alt"}}},
 		
 		
-		Single double or long press,  , radio buton style
+		Single double or long press, radio button style
             {id = "mode", type = ui_mcm.kb_mod_radio, val = 2, def = 0, hint = "mcm_kb_mode" , content= { {0,"mcm_kb_mode_press"} , {1,"mcm_kb_mode_dtap"} , {2,"mcm_kb_mode_hold"}}},
-		Single double or long press,  , radio buton style
+		Single double or long press, list style
             {id = "mode", type = ui_mcm.kb_mod_list, val = 2, def = 0, hint = "mcm_kb_mode" , content= { {0,"mcm_kb_mode_press"} , {1,"mcm_kb_mode_dtap"} , {2,"mcm_kb_mode_hold"}}},
 
 	An example script making use of all of these can be found at: https://github.com/RAX-Anomaly/MiniMapToggle/blob/main/gamedata/scripts/mini_map_toggle_mcm.script
