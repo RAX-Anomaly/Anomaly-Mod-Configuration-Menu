@@ -130,7 +130,7 @@ local function new_menu(options)
 	M.init_opt_base()
 	for _, o in ipairs(options) do table.insert(M.options, o) end
 	M.init_opt_coder()
-	local ui = { tree = {}, bl = {}, tmp_grp = {}, _Cap = {}, _Check = {}, _List = {}, _Input = {}, _Track = {}, _Radio = {}, _Hint = {} }
+	local ui = { tree = {}, bl = {}, tmp_grp = {}, _Cap = {}, _Check = {}, _List = {}, _Input = {}, _Track = {}, _Radio = {}, _Hint = {}, _Row = {}, show_all = {} }
 	for _, k in ipairs({ "xml", "scroll_opt", "preset", "preset_cap", "mod_search", "pending", "dialog", "message_box", "owner" }) do ui[k] = mock() end
 	for _, k in ipairs({ "Register", "AddCallback", "HideDialog" }) do ui[k] = function() end end
 	return setmetatable(ui, M.UI_MCM)
@@ -206,7 +206,7 @@ end)
 test("addon search takes any text literally", function()
 	for query, found in pairs({ ["fire-mod"] = 1, ["FIRE"] = 1, ["("] = 1, ["["] = 0, ["%"] = 0, ["."] = 0, ["zzz"] = 0 }) do
 		local ui = new_menu({ { id = "n", text = "Fire-Mod (beta)", sh = true, gr = {} } })
-		ui.search_filter = query
+		ui:Set_Filter(query)
 		ui:Register_Tree(1, "", M.options, 1)
 		eq(#ui.bl[1][""] - 1, found, "search '" .. query .. "'") -- MCM itself is always listed
 	end
@@ -491,6 +491,279 @@ test("every key code has one name", function()
 end)
 
 local function page(options, id) return { id = id or "m", sh = true, gr = options } end
+local function shown(ui, tr, path)
+	local t = {}
+	for i, node in ipairs(ui.tmp_grp[tr][path]) do t[i] = node.id end
+	return table.concat(t, " ")
+end
+-- Opens a page of MCM itself and returns its rows by id
+local function mcm_page(ui, id)
+	ui:Open_to("mcm/" .. id)
+	local rows = {}
+	for _, node in ipairs(M.options[1].gr) do
+		if node.id == id then
+			for _, v in ipairs(node.gr) do rows[v.id] = v end
+		end
+	end
+	return rows
+end
+local function click(ui, row)
+	row.functor_ui[1](ui)
+	ui.hint_wnd = mock()
+	ui:Update()
+end
+CUIScriptWnd = { Update = function() end, OnKeyboard = function() return false end }
+
+test("one broken addon does not take the others down", function()
+	new_menu({})
+	local addons = {
+		good_mcm = function() return page({ check("a", true) }, "good") end,
+		group_mcm = function() return page({ check("a", true) }, "sub"), "collection" end,
+		crash_mcm = function() error("boom") end,
+		noval_mcm = function() return page({ { id = "a", type = "check" } }, "noval") end,
+		nogr_mcm = function() return { id = "nogr" } end,
+		direct_mcm = function(options) table.insert(options, { id = "direct" }) end,
+	}
+	local names = {}
+	for name, f in pairs(addons) do
+		names[#names + 1] = name
+		_G[name] = { on_mcm_load = f }
+	end
+	table.sort(names)
+	local real_getFS = getFS
+	getFS = function()
+		return mock({ file_list_open_ex = function()
+			return mock({ Size = function() return #names end, GetAt = function(_, i)
+				return mock({ NameShort = function() return names[i + 1] .. ".script" end, Size = function() return 1 end })
+			end })
+		end })
+	end
+	local ok, err = pcall(M.init_opt_base)
+	getFS = real_getFS
+	for name in pairs(addons) do _G[name] = nil end
+	assert(ok, err)
+	local ids = {}
+	for i, o in ipairs(M.options) do ids[i] = o.id end
+	eq(table.concat(ids, " "), "mcm collection good", "addons listed")
+	eq(M.get("good/a"), true, "option of a good addon")
+	local about = M.options[1].gr[1].gr
+	local text = about[#about].text
+	for _, name in ipairs({ "crash_mcm", "noval_mcm", "nogr_mcm", "direct" }) do
+		eq(text:find(name, 1, true) ~= nil, true, name .. " on the About page")
+	end
+end)
+
+test("one broken option does not take its page down", function()
+	local ui = new_menu({ page({ check("a", true),
+		{ id = "bad", type = "list", val = 0, def = "x", content = { function() error("boom") end } },
+		{ id = "bad2", type = "check", val = 1, def = true, precondition = { function() error("boom") end } },
+		check("b", true) }) })
+	ui:Open_to("m")
+	eq(ui._Row.m_a ~= nil and ui._Row.m_b ~= nil, true, "options around it")
+	eq(ui._Row.m_bad, nil, "broken option")
+	local v = M.get_opt_table("m/a")
+	v.functor = { function() error("boom") end }
+	ui:CacheValue("m", "a", false, v)
+	ui:On_Accept()
+	eq(M.get("m/a"), false, "value whose functor fails")
+end)
+
+test("search finds options and opens the first match", function()
+	local ui = new_menu({
+		page({ check("plain", true) }, "a"),
+		{ id = "zz", gr = { page({ check("x", true) }, "one"), page({ check("y", true), check("volume", true) }, "two") } },
+	})
+	ui:Set_Filter("VOLUME")
+	ui:Register_Tree(1, "", M.options, 1)
+	eq(shown(ui, 1, ""), "mcm zz", "addons")
+	eq(shown(ui, 2, "zz"), "two", "pages")
+	eq(ui.last_path, "zz/two", "open page")
+	eq(ui.match_y > 0, true, "position of the match")
+	ui:Set_Filter("zz")
+	ui:Register_Tree(1, "", M.options, 1)
+	eq(shown(ui, 2, "zz"), "one two", "pages of an addon found by its name")
+	ui:Open_to("a")
+	eq(shown(ui, 1, ""), "mcm a zz", "addons after the search")
+end)
+
+test("search ignores case in Cyrillic", function()
+	local ui = new_menu({ { id = "n", text = "\199\226\243\234", sh = true, gr = {} } }) -- "Zvuk" in cp1251
+	ui:Set_Filter("\231\194\211\202")
+	ui:Register_Tree(1, "", M.options, 1)
+	eq(shown(ui, 1, ""), "mcm n", "addons")
+end)
+
+test("tooltip shows the default and a right click restores it", function()
+	local ui = new_menu({ page({ { id = "l", type = "list", val = 2, def = 1, content = { { 1, "one" }, { 2, "two" } } }, check("c", true) }) })
+	game.translate_string = function(s) return s == "ui_mcm_tip_default" and "D:%s" or s end
+	M.set("m/l", 2)
+	ui:Open_to("m")
+	local hint, hint_c = ui:Get_Hint("m_l"), ui:Get_Hint("m_c")
+	game.translate_string = function(s) return s end
+	eq(hint, "D:m_l_lst_one", "list")
+	eq(hint_c, "D:ui_mcm_tip_on", "check")
+
+	DIK_keys, ui_events = { MOUSE_2 = 338 }, { WINDOW_KEY_RELEASED = 1 }
+	ui._Cap.m_l.IsCursorOverWindow = function() return true end
+	ui:OnKeyboard(338, 1)
+	eq(ui:GetCurrentValue("m", "l", M.get_opt_table("m/l")), 2, "list scrolled out of view")
+	ui.scroll_opt = mock({ IsCursorOverWindow = function() return true end })
+	ui:OnKeyboard(338, 1)
+	DIK_keys, ui_events = mock(), {}
+	eq(M.get("m/l"), 2, "before applying")
+	ui:On_Accept()
+	eq(M.get("m/l"), 1, "after applying")
+end)
+
+test("tooltip of a key names what else uses it", function()
+	local function key(id) return page({ { id = "k", type = "key_bind", val = 2, def = 30 } }, id) end
+	local ui = new_menu({ key("a"), key("b") })
+	M.update_conflict("a/k", 30)
+	M.update_conflict("b/k", 30)
+	game.translate_string = function(s) return s == "ui_mcm_tip_key_users" and "U:%s" or s end
+	ui:Open_to("a")
+	local hint = ui:Get_Hint("a_k")
+	M.update_conflict("b/k", 31)
+	local alone = ui:Get_Hint("a_k")
+	game.translate_string = function(s) return s end
+	eq(hint:match("U:(.*)"), "ui_mcm_menu_b - ui_mcm_b_k", "shared key")
+	eq(alone:match("U:(.*)"), nil, "key of its own")
+end)
+
+test("changed options lists what is not at its default and opens it", function()
+	local ui = new_menu({ page({ check("same", true), check("off", true),
+		{ id = "num", type = "track", val = 2, def = 0.3, min = 0, max = 1, step = 0.1 },
+		{ id = "random", type = "input", val = 2, def = { function() return 4 end } } }) })
+	M.set("m/same", true)
+	M.set("m/off", false)
+	M.set("m/num", 0.1 + 0.2)
+	M.set("m/random", 9)
+	local rows, found = mcm_page(ui, "mcm_changed"), {}
+	for _, v in pairs(rows) do
+		if v.type == "button" then found[#found + 1] = v end
+	end
+	eq(#found, 1, "options listed")
+	eq(found[1].cap_text, "ui_mcm_m_off: ui_mcm_tip_off", "text")
+	click(ui, found[1])
+	eq(ui.last_path, "m", "page after the click")
+end)
+
+test("a profile brings the saved values back as pending changes", function()
+	local ui = new_menu({ page({ check("c", true), check("gone", true),
+		{ id = "t", type = "track", val = 2, def = 5, min = 0, max = 9, step = 1 },
+		{ id = "s", type = "input", val = 0, def = "a = b" } }) })
+	local real_open, files = io.open, {}
+	io.open = function(name, mode) -- profiles stay in memory
+		if mode == "wb" then
+			return { write = function(_, ...) files[name] = table.concat({ ... }) return true end, close = function() end }
+		end
+		local text = files[name]
+		if not text then return nil, "no file" end
+		return { read = function() return text:match("[^\n]*") end, lines = function() return text:gmatch("([^\n]*)\n") end, close = function() end }
+	end
+	fs.update_path = function(_, _, name) return name end
+	local ok, err = pcall(function()
+		M.set("m/c", false)
+		M.set("m/t", 7)
+		click(ui, mcm_page(ui, "mcm_profiles").save_1)
+		eq(files["mcm_profile_1.ltx"] ~= nil, true, "file written")
+		local first = files["mcm_profile_1.ltx"]
+
+		M.set("m/c", true)
+		M.set("m/t", 2)
+		M.get_opt_table("m/gone").precondition = { function() return false end }
+		M.set("m/gone", false)
+		click(ui, mcm_page(ui, "mcm_profiles").save_1)
+		eq(files["mcm_profile_1.ltx"], first, "file after one click on a used profile")
+
+		click(ui, mcm_page(ui, "mcm_profiles").load_1)
+		eq(M.get("m/t"), 2, "before applying")
+		ui:On_Accept()
+		eq(M.get("m/c"), false, "check")
+		eq(M.get("m/t"), 7, "track")
+		eq(M.get("m/s"), "a = b", "text with an equals sign")
+		eq(M.get("m/gone"), false, "hidden option is left alone")
+
+		ui:Open_to("mcm/mcm_profiles")
+		ui.confirm_slot = 1 -- what the first click leaves behind
+		click(ui, mcm_page(ui, "mcm_profiles").save_1)
+		eq(files["mcm_profile_1.ltx"] ~= first, true, "file after confirming")
+	end)
+	io.open, fs.update_path = real_open, function() return "" end
+	assert(ok, err)
+end)
+
+test("bind keeps a table of settings up to date", function()
+	local ui = new_menu({ { id = "ex", gr = { page({ check("a", true), check("b", true) }, "one") } }, page({ check("a", true) }, "ex2") })
+	local calls = {}
+	local values = M.bind("ex", function(v, changed)
+		calls[#calls + 1] = next(changed) .. "=" .. tostring(v["one/a"]) .. (size_table(changed) > 1 and "+" or "")
+	end)
+	eq(size_table(values), 2, "options below ex")
+	eq(values["one/a"], true, "value")
+	M.set("ex/one/a", false)
+	eq(values["one/a"], false, "after set")
+	M.set("ex2/a", false)
+	ui:CacheValue("ex/one", "a", true, M.get_opt_table("ex/one/a"))
+	local seen
+	SendScriptCallback = function() seen = values["one/a"] end
+	ui:On_Accept()
+	SendScriptCallback = function() end
+	eq(seen, true, "value that callbacks see after Apply")
+	eq(table.concat(calls, " "), "one/a=false one/a=true", "on_change calls")
+end)
+
+test("bind calls on_change only for new values, with every table up to date", function()
+	new_menu({ { id = "ex", gr = { page({ { id = "n", type = "input", val = 2, def = 1 } }, "one"), page({ check("b", true) }, "two") } } })
+	local two = M.bind("ex/two")
+	local runs, seen = 0, nil
+	M.bind("ex/one", function(v)
+		runs = runs + 1
+		seen = two.b
+		if runs < 50 then M.set("ex/one/n", math.min(v.n, 5)) end -- an addon correcting its own value
+	end)
+	local three = M.bind("ex/two") -- bound after the table with the callback
+	M.set_many({ ["ex/one/n"] = 9, ["ex/two/b"] = false })
+	eq(runs, 2, "runs for 9, corrected to 5")
+	eq(seen, false, "other table inside on_change")
+	eq(three.b, false, "table bound later")
+	M.set("ex/one/n", 5)
+	eq(runs, 2, "runs after storing the same value")
+end)
+
+test("locked pages stay out of Changed options and profiles", function()
+	local locked = page({ check("a", true) }, "locked")
+	locked.precondition = { function() return false end }
+	local ui = new_menu({ locked })
+	M.set("locked/a", false)
+	eq(mcm_page(ui, "mcm_changed").none ~= nil, true, "nothing listed")
+	local real_open = io.open
+	io.open = function() return { lines = function() return ("locked/a = true\n"):gmatch("([^\n]*)\n") end, close = function() end } end
+	local ok, err = pcall(ui.Load_Profile, ui, 1)
+	io.open = real_open
+	assert(ok, err)
+	eq(ui:GetCurrentValue("locked", "a", M.get_opt_table("locked/a")), false, "option of the locked page")
+	eq(ui.profile_msg:match("%d+$"), "1", "options left alone")
+end)
+
+test("a profile wins over a key left pending on the All keybinds page", function()
+	local ui = new_menu({ page({ { id = "k", type = "key_bind", val = 2, def = 30 } }, "a") })
+	local copy = dup_table(M.get_opt_table("a/k"))
+	copy.id, copy.kb_path = "k_1", "a/k"
+	copy.functor = { function(p, v) M.set(p, v) end, "a/k" }
+	copy.curr = { M.get, "a/k" }
+	table.insert(M.options, page({ copy }, "copies"))
+	M.init_opt_coder()
+	M.set("a/k", 30)
+	ui:CacheValue("copies", "k_1", 44, copy)
+	local real_open = io.open
+	io.open = function() return { lines = function() return ("a/k = 30\n"):gmatch("([^\n]*)\n") end, close = function() end } end
+	local ok, err = pcall(ui.Load_Profile, ui, 1)
+	io.open = real_open
+	assert(ok, err)
+	ui:On_Accept()
+	eq(M.get("a/k"), 30, "key")
+end)
 
 test("Default does not store the copies on the All keybinds page", function()
 	local ui = new_menu({ page({ { id = "k", type = "key_bind", val = 2, def = 30 } }, "a") })
@@ -514,10 +787,69 @@ test("a value out of range is no change when it is what is stored", function()
 	local ui = new_menu({ page({ { id = "t", type = "track", val = 2, def = 300, min = 0, max = 255, step = 1 } }) })
 	local v = M.get_opt_table("m/t")
 	M.set("m/t", 300)
-	ui:CacheValue("m", "t", 300, v) -- a preset
+	ui:CacheValue("m", "t", 300, v) -- a profile
 	ui:GetValue("m", "t", v, { def = true }) -- the Default button
 	ui:On_Accept()
 	eq(M.get("m/t"), 300, "m/t")
+end)
+
+test("restoring a default that fails does not close the game", function()
+	local ui = new_menu({ page({ { id = "x", type = "input", val = 2, def = { function() error("no actor") end } } }) })
+	M.set("m/x", 3)
+	ui:Open_to("m")
+	ui.scroll_opt = mock({ IsCursorOverWindow = function() return true end })
+	ui._Cap.m_x.IsCursorOverWindow = function() return true end
+	ui:Restore_Default()
+	eq(M.get("m/x"), 3, "m/x")
+end)
+
+test("search ignores the rows of the MCM pages", function()
+	local ui = new_menu({ page({ check("save_it", true) }) })
+	mcm_page(ui, "mcm_profiles")
+	mcm_page(ui, "mcm_changed")
+	ui:Set_Filter("save_")
+	ui:Register_Tree(1, "", M.options, 1)
+	eq(ui.last_path, "m", "page opened")
+end)
+
+test("set_many writes the file once", function()
+	new_menu({ page({ check("a", true), check("b", true), check("c", true) }) })
+	saves = 0
+	M.set_many({ ["m/a"] = false, ["m/b"] = false, ["m/c"] = false })
+	eq(saves, 1, "saves")
+	eq(M.get("m/b"), false, "m/b")
+	M.set_many({})
+	eq(saves, 1, "saves for nothing")
+	store, cfg.cache = {}, {} -- a new addon, every default gets written
+	saves = 0
+	M.bind("m")
+	eq(saves, 1, "saves for the defaults of a new addon")
+	eq(store["m/c"], "true", "default of m/c")
+end)
+
+test("every text that MCM uses exists in both languages", function()
+	local f = assert(io.open(DIR .. "ui_mcm.script", "rb"))
+	local code = f:read("*a"):match("^(.-)%-%- Tutorial:Table of Contents")
+	f:close()
+	new_menu({})
+	for _, menu in ipairs(M.options[1].gr) do -- the options of MCM itself, issue 16
+		for _, p in ipairs(menu.sh and { menu } or menu.gr) do
+			for _, v in ipairs(p.gr) do
+				if v.val then code = code .. '"ui_mcm_mcm_' .. menu.id .. "_" .. (menu.sh and "" or p.id .. "_") .. v.id .. '"' end
+			end
+		end
+	end
+	for _, lang in ipairs({ "eng", "rus" }) do
+		f = assert(io.open(DIR .. "../configs/text/" .. lang .. "/ui_st_mcm.xml", "rb"))
+		local xml = f:read("*a")
+		f:close()
+		for _, pattern in ipairs({ '"(ui_mcm_mcm_[%w_]+)"', '"(ui_mcm_tip_[%w_]+)"', '"(ui_mcm_option_[%w_]+)"', '{id = "(mcm_[%w_]+)", sh' }) do
+			for id in code:gmatch(pattern) do
+				if not id:find("^ui_") then id = "ui_mcm_menu_" .. id end
+				eq(xml:find('id="' .. id .. '"', 1, true) ~= nil, true, lang .. " " .. id)
+			end
+		end
+	end
 end)
 
 test("functors can use get_gui", function() -- issue 31
@@ -567,6 +899,57 @@ test("mcm_log creates its folder and reports a failure once", function() -- issu
 	local errors = 0
 	for _, line in ipairs(printed) do if line:find("MCM Logs") then errors = errors + 1 end end
 	eq(errors, 1, "messages")
+end)
+
+test("open_to can list a single addon", function() -- issue 33
+	local ui = new_menu({
+		page({ check("x", true) }, "a"),
+		{ id = "zz", gr = { page({ check("x", true) }, "one"), page({ check("y", true) }, "two") } },
+	})
+	local text
+	ui.mod_search = mock({ SetText = function(_, t) text = t end })
+	ui:Open_to("zz/two", "ZZ")
+	eq(shown(ui, 1, ""), "mcm zz", "addons listed")
+	eq(shown(ui, 2, "zz"), "one two", "pages of the addon")
+	eq(ui.last_path, "zz/two", "page")
+	eq(text, "ZZ", "search box")
+	ui:Open_to("zz/two/y", "ZZ")
+	eq(ui.last_path, "zz/two", "page of an option")
+	ui:Open_to(nil, "zz")
+	eq(ui.last_path, "zz/one", "page without a path")
+	ui:Open_to("a", "zz") -- the filter hides the path
+	eq(ui.last_path, "a", "page the filter would hide")
+	eq(shown(ui, 1, ""), "mcm a zz", "addons listed without the filter")
+	ui:Open_to("zz", "")
+	eq(shown(ui, 1, ""), "mcm a zz", "addons listed for an empty filter")
+
+	-- from the game, through the main menu
+	level.press_action, level.release_action = function() end, function() end
+	bind_to_dik, key_bindings, UnregisterScriptCallback = function() end, {}, function() end
+	M.open_to("zz/two", "zz")
+	local mm = {}
+	callbacks.main_menu_on_init(mm)
+	eq(mm.auto_mcm_path .. " " .. mm.auto_mcm_filter, "zz/two zz", "handed to the main menu")
+	local f = assert(io.open(DIR .. "ui_main_menu.script", "rb"))
+	eq(f:read("*a"):find("Open_to(self.auto_mcm_path, self.auto_mcm_filter)", 1, true) ~= nil, true, "main menu uses it")
+	f:close()
+end)
+
+test("a track can show its value as its own text", function() -- pull request 34
+	local function clock(path, opt, v, value, unit) return path .. "/" .. opt .. " " .. value * v.step .. unit end
+	local v = { id = "t", type = "track", val = 2, def = 5, min = 0, max = 9, step = 1, set_text_functor = { clock, "s" } }
+	local ui = new_menu({ page({ v }) })
+	local text
+	ui.xml = mock({ InitTextWnd = function() return mock({ SetText = function(_, t) text = t end }) end })
+	ui:Register_Track(ui.xml, mock(), "m", "t", v, {})
+	eq(text, "m/t 5s", "when drawn")
+	ui:Callback_Track(mock({ SetText = function(_, t) text = t end }), "m", "t", v, 7)
+	eq(text, "m/t 7s", "when moved")
+	eq(ui:GetCurrentValue("m", "t", v), 7, "value")
+	eq(ui:Value_Text("m/t", v, 5), "m/t 5s", "default in the tooltip")
+	v.set_text_functor = { function() error("boom") end }
+	ui:Callback_Track(mock({ SetText = function(_, t) text = t end }), "m", "t", v, 8)
+	eq(text, 8, "when the functor fails")
 end)
 
 test("copies of a key bind keep the name of the option", function()

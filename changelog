@@ -66,16 +66,28 @@ Change History:
 			Longer text in the navigation menu now wraps properly.
 				In the left most menu the length is capped and a tool tip displayed with the full text
 
-	Unreleased fixes on top of 1.7.2
+	Unreleased changes on top of 1.7.2
+		For players
+			The search also finds options, not only addons. It opens the first match and colors the options it found.
+			Hovering the name of an option shows its default value, right clicking the name restores it.
+			Hovering the name of a key bind shows what else uses the key.
+			New page MCM > Changed options, lists every option that is not at its default.
+			New page MCM > Profiles, saves and loads the options of all addons.
+			An error in the options of an addon no longer takes the whole menu down. The addon is listed on the About page and the error is in the log.
+		For addon authors
+			Added bind(path, on_change), a settings table that keeps itself up to date.
+			Added set_many(values), changes several options and writes axr_options.ltx once.
+			MCM writes the default values of new options in one go while it builds the menu or fills a bind table.
+		Fixes
 			Save game specific options: loading a save turned off options that the save did not have, and options outside of the registered path were stored and restored too.
-			Key binds: a freed key was still reported as a conflict, simple_press could lose a tap that came right after another one, the Default button stored copies of the keys in axr_options.
+			A freed key was still reported as a conflict, debug logging could not be turned off, the search failed with characters like ( or -.
 			Lists showed the first entry when the stored value was not one of them.
-			A value that another script changed could not be changed back in the menu. Presets keep sliders between min and max, a stored value outside of them can be corrected in the menu.
-			Reset only touches the current page. "Apply to all" after Default sends the chosen value.
-			Debug logging can be turned off, the search accepts characters like ( or -.
-			mcm_log deletes only the old logs of its own script.
+			mcm_log now deletes only the old logs of its own script.
+		Issues of the GitHub repository
 			#18 mcm_log creates the folder appdata/logs/mcm. If a log still can not be created it says why, once.
 			#31 get_gui() works inside of functors.
 			#32 functor_ui, ui_hook_functor and on_selection_functor receive the extra parameters of their table, after the ones that MCM passes.
 				ui_hook_functor of radio buttons receives the documented handlers table instead of only the table of buttons.
+			#33 open_to(path, filter) can open MCM with only the menu of one addon listed.
+			#34 set_text_functor, a track can show its value as a text of its own.
 			#35 #37 #38 corrected the documentation of list texts and the example strings. List texts can start with ui_mcm_ as documented.

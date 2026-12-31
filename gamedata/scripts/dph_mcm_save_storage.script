@@ -67,14 +67,16 @@ end
 
 function load_state(data)
     ui_mcm.get("mcm/mcm_log/enable") -- gathers the options, addons can register in on_mcm_load
+    local values = {}
     for m in pairs(modules) do
         for p, v in pairs(data[m] or {}) do
             -- older saves can also hold options outside of m, and options that the addon no longer has
             if compare_paths(m, p) and (ui_mcm.check_opt_table(p) or axr_main.config:line_exist("mcm", p)) then
-                ui_mcm.set(p, v)
+                values[p] = v
             end
         end
     end
+    ui_mcm.set_many(values)
 end
 
 function save_state(data)
