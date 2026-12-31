@@ -46,11 +46,7 @@ And so on. It'll simply use all options that match the path you pass register_mo
 local modules = {}
 
 function register_module(mod)
-    m = tostring(mod)
-    if (not m) then
-        return
-    end
-    table.insert(modules, mod) 
+    modules[tostring(mod)] = true -- on_mcm_load runs again with every main menu, keep one entry per path
 end
 
 local function compare_paths(mt, pt)
@@ -62,24 +58,21 @@ local function compare_paths(mt, pt)
     local mm = str_explode(m, "/")
     local pp = str_explode(p, "/")
     for i, seg in ipairs(mm) do
-        if (not pp[i]) or (seg ~= pp[i]) then
+        if (seg ~= "") and (seg ~= pp[i]) then -- a path can end with /
             return false
         end
-        return true
     end
+    return true
 end
 
 function load_state(data)
-    local t = axr_main.config:collect_section("mcm")
-    for p, v in pairs(t) do
-        for i, m in ipairs(modules) do
-            if not data[m] then
-                goto continue
+    ui_mcm.get("mcm/mcm_log/enable") -- gathers the options, addons can register in on_mcm_load
+    for m in pairs(modules) do
+        for p, v in pairs(data[m] or {}) do
+            -- older saves can also hold options outside of m, and options that the addon no longer has
+            if compare_paths(m, p) and (ui_mcm.check_opt_table(p) or axr_main.config:line_exist("mcm", p)) then
+                ui_mcm.set(p, v)
             end
-            if compare_paths(m, p) then
-                ui_mcm.set(p, (data[m][p] or false))
-            end
-            ::continue::
         end
     end
 end
@@ -87,7 +80,7 @@ end
 function save_state(data)
     local t = axr_main.config:collect_section("mcm")
     for p, v in pairs(t) do
-        for i, m in ipairs(modules) do
+        for m in pairs(modules) do
             if not data[m] then
                 data[m] = {}
             end
