@@ -161,6 +161,16 @@ function print_dbg(...)
 	printf(...)
 end
 
+-- exec for functors that MCM passes something to. exec(unpack(functor), ...) would drop the parameters that the addon put
+-- in the functor, they come last so that the ones of MCM stay where addons expect them
+local function exec_with(functor, ...)
+	local args, n = {...}, select("#", ...)
+	for i=2,#functor do
+		args[n + i - 1] = functor[i]
+	end
+	return exec(functor[1], unpack(args, 1, n + #functor - 1))
+end
+
 function ui_functors_enabled()
 	-- for scripts to explicitly check for support 
 	return enable_ui_functors
@@ -1130,7 +1140,7 @@ function UI_MCM:Register_Line(xml, handler, v)
 		local flags = {
 			etype 		= "line",
 		}
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 	
 	return (line:GetHeight() + 10)
@@ -1158,7 +1168,7 @@ function UI_MCM:Register_Image(xml, handler, v)
 		local flags = {
 			etype 		= "image",
 		}
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 	
 	return pic:GetHeight()
@@ -1202,7 +1212,7 @@ function UI_MCM:Register_Slide(xml, handler, v)
 		local flags = {
 			etype 		= "slide",
 		}
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 
 	return (pic:GetHeight() + 20)
@@ -1224,7 +1234,7 @@ function UI_MCM:Register_Title(xml, handler, v)
 		local flags = {
 			etype 		= "title",
 		}
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 
 	return title:GetHeight()
@@ -1247,7 +1257,7 @@ function UI_MCM:Register_Desc(xml, handler, v)
 		local flags = {
 			etype 		= "desc",
 		}
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 
 	return desc:GetHeight()
@@ -1293,7 +1303,7 @@ function UI_MCM:Register_Check(xml, handler, path, opt, v, flags)
 		flags.etype 	= "check"
 		flags.path 		= path 		-- MCM menu path
 		flags.opt		= opt 		-- MCM option ID
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 	
 	return h
@@ -1425,7 +1435,7 @@ function UI_MCM:Callback_Button(ctrl, path, opt, v)
 	if v.functor_ui then
 		local id = cc(path , opt)
 		print_dbg("- Executing functor_ui of [%s]",id)
-		exec(unpack(v.functor_ui),self)
+		exec_with(v.functor_ui,self)
 	end
 	if v.functor then
 		local id = cc(path , opt)
@@ -1495,7 +1505,7 @@ function UI_MCM:Register_List(xml, handler, path, opt, v, flags)
 		flags.etype 	= "list"
 		flags.path 		= path 		-- MCM menu path
 		flags.opt		= opt 		-- MCM option ID
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 	
 	return h
@@ -1567,7 +1577,7 @@ function UI_MCM:Register_Preset_New(xml, handler, path, opt, v, flags)
 		flags.etype 	= "preset"
 		flags.path 		= path 		-- MCM menu path
 		flags.opt		= opt 		-- MCM option ID
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 	
 	return h
@@ -1656,7 +1666,7 @@ function UI_MCM:Register_Input(xml, handler, path, opt, v, flags)
 		flags.etype		= "input"
 		flags.path 		= path 		-- MCM menu path
 		flags.opt		= opt 		-- MCM option ID
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 
 	return h
@@ -1738,7 +1748,7 @@ function UI_MCM:Register_Track(xml, handler, path, opt, v, flags)
 		flags.etype		= "track"
 		flags.path 		= path  	-- MCM menu path
 		flags.opt		= opt 		-- MCM option ID
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,handlers,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 
 	return h
@@ -1838,7 +1848,7 @@ function UI_MCM:Register_Radio(xml, handler, path, opt, v, typ, flags)
 		flags.hvtype 	= str 		-- "horz" or "vert"
 		flags.path 		= path  	-- MCM menu path
 		flags.opt		= opt 		-- MCM option ID
-		ui_mcm.exec(unpack(v.ui_hook_functor),wrapbox,ctrltbl,v,flags)
+		exec_with(v.ui_hook_functor,wrapbox,handlers,v,flags)
 	end
 
 	return h
@@ -2303,7 +2313,7 @@ function UI_MCM:CacheValue(path, opt, value, v)
 	-- Update state
 	self:UpdatePending()
 	if enable_ui_functors and v and v.on_selection_functor then
-		ui_mcm.exec(unpack(v.on_selection_functor),path,opt,value,v)
+		exec_with(v.on_selection_functor,path,opt,value,v)
 	end
 	-- If the on_selection_functor attribute contains a functor, pass a copy of the same args to it
 end
@@ -2894,13 +2904,13 @@ end
 	- Define: ( table {function, parameters} )
 	- Used by: option elements: ALL except keybind, with the defined functor
 	- Used by: support elements: ALL
-		Passes handling elements and metadata back to the defined functor for UI customization
+		Passes handling elements and metadata back to the defined functor for UI customization, followed by the parameters in the table
 		For ADVANCED scripting use only - see below
 		
 	[on_selection_functor]
 	- Define: ( table {function, parameters} )
 	- Used by option elements: ALL, with the defined functor
-		Execute a defined functor upon any live selection of a new option value
+		Execute a defined functor upon any live selection of a new option value, the parameters in the table come after the ones MCM passes
 		For ADVANCED scripting use only - see below
 
 	[curr]
@@ -3244,7 +3254,7 @@ end
 	[radio]
 		Handlers
 		- cap: Static container for the localized text caption
-		- txt: Table of TextWnd containers for the radio options
+		- txttbl: Table of TextWnd containers for the radio options
 		- ctrltbl: Table of radio button input controls
 		Flags
 		- num_opts: the number of radio button options in the above tables
